@@ -1,0 +1,39 @@
+name: Mac
+
+# The Messages helper and the installer need a Mac. GitHub's Mac machines are sometimes
+# all busy, so this only runs when those files change (or when started by hand).
+on:
+  push:
+    paths:
+      - helper/**
+      - install.sh
+      - dev/helper.test.mjs
+      - dev/fake-messages.swift
+      - .github/workflows/mac.yml
+  pull_request:
+    paths:
+      - helper/**
+      - install.sh
+      - dev/helper.test.mjs
+      - dev/fake-messages.swift
+      - .github/workflows/mac.yml
+  workflow_dispatch:
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Messages helper (on a throwaway database)
+        run: node --test dev/helper.test.mjs
+      - name: Installer
+        run: |
+          home="$(mktemp -d)"
+          HOME="$home" SWOOP_NO_OPEN=1 ./install.sh
+          test -f "$home/Swoop/manifest.json"
+          test -x "$home/Swoop/helper/swoop-messages"
+          test -f "$home/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.swoop.messages.json"

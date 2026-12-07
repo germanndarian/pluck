@@ -1,23 +1,18 @@
 name: Tests
 
+# Code finding and page reading. Runs on Linux, which GitHub always has room for.
 on:
   push:
   pull_request:
 
 jobs:
   test:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Code finding, page reading, Messages helper
-        run: node --test dev/*.test.mjs
-      - name: Installer
-        run: |
-          home="$(mktemp -d)"
-          HOME="$home" SWOOP_NO_OPEN=1 ./install.sh
-          test -f "$home/Swoop/manifest.json"
-          test -x "$home/Swoop/helper/swoop-messages"
-          test -f "$home/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.swoop.messages.json"
+      - name: Code finding and page reading
+        run: node --test dev/extract.test.mjs dev/channel.test.mjs
