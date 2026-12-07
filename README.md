@@ -1,0 +1,224 @@
+<div align="center">
+
+<img src="extension/icons/128.png" width="88" height="88" alt="Swoop">
+
+# Swoop
+
+### Verification codes, caught mid-air.
+
+Swoop watches your Gmail and your texts for that *"your code is 482913"* message.<br>
+The moment it lands, Swoop types the code into the page and copies it for you.
+
+<br>
+
+<a href="#install"><img src="https://img.shields.io/badge/Install-1_minute-34d399?style=for-the-badge&labelColor=0b0b0e" alt="Install in 1 minute"></a>
+<img src="https://img.shields.io/badge/Chrome_·_Brave_·_Edge_·_Arc-extension-22d3ee?style=for-the-badge&labelColor=0b0b0e" alt="Chrome, Brave, Edge and Arc">
+<img src="https://img.shields.io/badge/Data-stays_on_your_computer-a1a1aa?style=for-the-badge&labelColor=0b0b0e" alt="Your data stays on your computer">
+
+<br><br>
+
+<img src="docs/hero.svg" width="100%" alt="A code arrives by email and Swoop fills it into the login page">
+
+</div>
+
+<br>
+
+## The twenty-second dance, gone
+
+You know it. The site says *"we sent you a code"*. You switch to Gmail and wait. You refresh, open the email, find the code, copy it, switch back and paste.
+
+**With Swoop, you click once.** The code shows up in the field, usually less than a second after it arrives.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>⚡ Faster than you</h3>
+      Checks your inbox every second and grabs the code the instant it lands. Typical time from email to filled-in field: <b>under a second</b>.
+    </td>
+    <td width="50%" valign="top">
+      <h3>✍️ Fills it in for you</h3>
+      Types the code straight into the code field, whether it's one box or one box per digit. It's also on your clipboard, just in case. It never presses Submit.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h3>📱 Email <i>and</i> texts</h3>
+      On a Mac with an iPhone, Swoop also catches codes sent by text message. It reads them from the Messages app.
+    </td>
+    <td valign="top">
+      <h3>👀 Reads the page</h3>
+      <i>"We texted you a code"</i> → Swoop watches your texts. <i>"Check your email"</i> → it watches Gmail. Can't tell? It watches both.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h3>🔒 Private by design</h3>
+      No servers, no accounts, no tracking. Swoop only looks while it's watching, and only at messages from the last two minutes.
+    </td>
+    <td valign="top">
+      <h3>🧩 Zero configuration</h3>
+      Uses the Gmail you're already signed into. No API keys, no Google Cloud project, no passwords.
+    </td>
+  </tr>
+</table>
+
+<br>
+
+## Install
+
+### On a Mac (one minute)
+
+**1.** Open **Terminal**: press <kbd>⌘</kbd> <kbd>Space</kbd>, type `Terminal`, press <kbd>Return</kbd>. Paste this and press <kbd>Return</kbd>:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/germanndarian/swoop/main/install.sh | bash
+```
+
+**2.** Chrome opens its extensions page. Switch on **Developer mode** (top right), then click **Load unpacked**. Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>, <kbd>⌘</kbd> <kbd>V</kbd>, <kbd>Return</kbd>, and click **Select**. The folder's location is already copied for you.
+
+**3.** Swoop opens its welcome page and walks you through the rest. Every step **ticks itself off** the moment it's done, so you always know where you are.
+
+<div align="center">
+  <img src="docs/welcome.png" width="680" alt="Swoop's welcome page with every step ticked off">
+</div>
+
+<details>
+<summary><b>Windows, Linux, or rather not use Terminal?</b></summary>
+<br>
+
+1. Download **Swoop.zip** from the [latest release](https://github.com/germanndarian/swoop/releases/latest) and unzip it.
+2. In Chrome, open `chrome://extensions` and switch on **Developer mode** (top right).
+3. Click **Load unpacked** and pick the unzipped **Swoop** folder.
+4. Follow the welcome page.
+
+Email codes work everywhere. Codes sent by text need a Mac. The welcome page shows how to add texts later.
+</details>
+
+<br>
+
+## Use it
+
+1. Ask a site to send you a code.
+2. Click **Swoop** in your toolbar, or press <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>C</kbd> (<kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>C</kbd> on Windows) on any tab.
+3. That's it. The code is typed in and on your clipboard.
+
+<div align="center">
+  <img src="docs/in-action.png" width="560" alt="A login page with the code filled in and Swoop's 'Filled in & copied' card">
+  &nbsp;
+  <img src="docs/popup.png" width="240" alt="Swoop's popup showing the code it caught">
+</div>
+
+<br>
+
+## How it works
+
+```mermaid
+flowchart LR
+    A(["You click Swoop"]) --> B{"Reads the page"}
+    B -->|"Check your email"| C["Gmail inbox feed<br/>checked every second"]
+    B -->|"We texted you"| D["Messages on your Mac<br/>through a tiny helper"]
+    B -->|"Can't tell"| E["Both at once"]
+    C --> F(["Finds the code"])
+    D --> F
+    E --> F
+    F --> G["Types it into the page"]
+    F --> H["Copies it"]
+    F --> I["Shows the card"]
+```
+
+- **Email.** Swoop reads Gmail's own inbox feed (the one behind Gmail's unread counter), using the login already in your browser. It checks the Primary and Updates tabs every second. Sometimes the code is hidden from the preview line. Then Swoop opens that one email in a background tab for a moment, reads the code and closes the tab again.
+- **Texts.** A tiny helper reads new incoming texts from the Messages database on your Mac. Your browser starts it only while Swoop is watching, and it never sends, changes or deletes anything. macOS asks you to allow it once, under Full Disk Access. Only the helper gets that access, never your browser.
+- **Filling in.** Swoop finds the code field: fields marked as one-time codes, rows of digit boxes, and fields labelled *code*, *OTP*, *PIN* and similar. It types the code the way a keyboard would, so the site notices. Pages without a clear code field are left alone.
+- **Finding the code.** Swoop understands English, German, French, Italian and Spanish wording. It skips order numbers, prices, dates, phone numbers and promo codes.
+
+<br>
+
+## Privacy
+
+|  |  |
+|---|---|
+| **Nothing leaves your computer** | There's no Swoop server and no analytics. Your mail and texts are read on your machine and nowhere else. |
+| **It only looks when you ask** | Swoop watches for at most three minutes after you click it, then stops. |
+| **Only fresh messages** | Only messages from the last two minutes count. Older ones are ignored. |
+| **Every line is readable** | It's a few hundred lines of plain JavaScript and one small Swift file. Start with [`extension/background.js`](extension/background.js). |
+
+<br>
+
+## Questions
+
+<details>
+<summary><b>Why does Chrome need "Developer mode"?</b></summary>
+<br>
+Swoop isn't in the Chrome Web Store, so Chrome loads it straight from the folder on your computer. Developer mode is the switch that allows that. It doesn't change anything else about Chrome.
+</details>
+
+<details>
+<summary><b>The welcome page says I'm not signed in to Gmail</b></summary>
+<br>
+Swoop uses the Gmail account signed in to the same Chrome profile. Click <b>Sign in to Gmail</b>, sign in, and come back. The step ticks itself off.
+</details>
+
+<details>
+<summary><b>I have more than one Gmail account</b></summary>
+<br>
+Pick the account to watch on the welcome page or at the bottom of Swoop's popup. 1 is the account you signed into first.
+</details>
+
+<details>
+<summary><b>Codes sent by text don't show up</b></summary>
+<br>
+Texts reach Swoop through the Messages app on your Mac. On your iPhone, go to <b>Settings → Apps → Messages → Text Message Forwarding</b> and switch on your Mac. The welcome page (Swoop popup → ⚙) shows exactly what's missing.
+</details>
+
+<details>
+<summary><b>Does it work in Brave, Edge, Arc or Vivaldi?</b></summary>
+<br>
+Yes. They're all built on Chrome. Load Swoop the same way, on their extensions page. The Mac installer also connects the Messages helper to them.
+</details>
+
+<details>
+<summary><b>How do I update?</b></summary>
+<br>
+Run the install command again. Then open <code>chrome://extensions</code> and click the ↻ arrow on Swoop.
+</details>
+
+<details>
+<summary><b>How do I uninstall?</b></summary>
+<br>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/germanndarian/swoop/main/install.sh | bash -s -- --uninstall
+```
+
+Then click **Remove** on Swoop in `chrome://extensions`, and remove `swoop-messages` from Full Disk Access in System Settings.
+</details>
+
+<details>
+<summary><b>Is the Gmail feed official?</b></summary>
+<br>
+It's the feed Gmail has served for years to power unread-mail counters. Google documents it, though mainly for Workspace accounts. It works for personal Gmail today. If Google ever changes it, Swoop will need an update.
+</details>
+
+<br>
+
+## For developers
+
+```
+extension/   the Chrome extension (Manifest V3, no dependencies, no build step)
+helper/      the Messages helper for macOS (one Swift file) and its build script
+dev/         tests, screenshot and icon tooling
+install.sh   the Mac installer
+```
+
+```bash
+node --test dev/*.test.mjs         # code finding, page reading, Messages helper (on a throwaway database)
+cd dev && npm install && npm run e2e   # the real extension in Chromium, against a fake Gmail and fake Messages
+```
+
+The end-to-end test loads the real extension, serves a fake Gmail over HTTPS and points the helper at a throwaway Messages database. It runs about 40 checks: speed, auto-fill, texts, the welcome page, and what happens when things go wrong.
+
+<br>
+
+<div align="center">
+<sub>MIT licensed · made for everyone who's tired of copying codes</sub>
+</div>

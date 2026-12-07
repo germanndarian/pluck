@@ -1,0 +1,407 @@
+// Starts and stops the watcher, keeps the shared state, and shows the result.
+import { pageText, pickChannel } from './channel.js';
+import { findCode } from './extract.js';
+import { fillCode } from './fill.js';
+import { readOpenEmail } from './read.js';
+import { showToast } from './toast.js';
+
+const WATCH_MS = 3 * 60 * 1000; // give up after 3 minutes
+const LOOKBACK_MS = 2 * 60 * 1000; // a code that arrived up to 2 minutes before you pressed Run still counts
+const POLL_MS = 1000; // check Gmail every second
+const READ_TIMEOUT_MS = 15 * 1000; // how long an opened email gets to load
+
+const getState = async () => (await chrome.storage.session.get('state')).state ?? { status: 'idle' };
+const setState = (state) => chrome.storage.session.set({ state });
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.to !== 'background') return;
+  handle(msg).then(
+    () => sendResponse({ ok: true }),
+    (e) => sendResponse({ ok: false, error: String(e) }),
+  );
+  return true;
+});
+
+// First install: open the welcome page, which walks through setup.
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === 'install') chrome.tabs.create({ url: 'welcome.html' });
+});
+
+chrome.commands.onCommand.addListener((command) => {
+  if (command === 'start-watching') start();
+});
+
+chrome.notifications.onClicked.addListener(async (id) => {
+  const { hit } = await getState();
+  if (hit?.link && !hit.code) chrome.tabs.create({ url: hit.link });
+  chrome.notifications.clear(id);
+});
+
+async function handle(msg) {
+  switch (msg.type) {
+    case 'start':
+      return start();
+    case 'stop':
+      return stop();
+    case 'status':
+      return update(msg.runId, (s) => ({ ...s, account: msg.account ?? s.account, problem: msg.problem }));
+    case 'found':
+      return found(msg);
+    case 'open':
+      reading = reading.then(() => openAndRead(msg.runId, msg.entry)).catch(() => {});
+      return;
+    case 'timeout':
+      return finish(msg.runId, 'timeout');
+    case 'signedout':
+      return gmailSignedOut(msg.runId);
+  }
+}
+
+async function start() {
+  const { account = 0, usedIds = [] } = await chrome.storage.local.get(['account', 'usedIds']);
+  const prev = await getState();
+  const runId = crypto.randomUUID();
+  const startedAt = Date.now();
+  endRun();
+
+  // Read the login page: did the code go to your phone, your email, or can't we tell?
+  const { channel, reason } = await detectChannel();
+  const email = channel !== 'sms';
+  const texts = channel !== 'email';
+  await setState({
+    status: 'watching',
+    runId,
+    startedAt,
+    accountIndex: account,
+    account: prev.accountIndex === account ? prev.account : null,
+    channel: channel ?? 'both',
+    reason,
+    email,
+    sms: texts ? 'starting' : 'off',
+  });
+  setBadge('watching');
+
+  if (texts) startTexts(runId, startedAt, usedIds);
+  await ensureOffscreen(); // also needed to copy a code from a text
+  if (email) await startEmail(runId, account, usedIds, startedAt);
+  else deadline = setTimeout(() => finish(runId, 'timeout'), Math.max(0, startedAt + WATCH_MS - Date.now()));
+}
+
+async function startEmail(runId, account, usedIds, startedAt) {
+  await ensureOffscreen();
+  await toOffscreen({
+    type: 'start',
+    opts: { runId, account, usedIds, startedAt, lookbackMs: LOOKBACK_MS, watchMs: WATCH_MS, pollMs: POLL_MS },
+  });
+}
+
+async function detectChannel() {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  try {
+    const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: pageText });
+    return pickChannel(frame?.result ?? '');
+  } catch {
+    return { channel: null, reason: null }; // no access to this page (e.g. a chrome:// page): watch both
+  }
+}
+
+// Stops everything that belongs to the current run.
+function endRun() {
+  stopTexts();
+  clearTimeout(deadline);
+  deadline = null;
+}
+
+async function stop() {
+  const s = await getState();
+  endRun();
+  await setState({ ...s, status: 'idle', runId: null });
+  setBadge('none');
+  await closeOffscreen();
+}
+
+// Gmail says you're signed out. If texts are being watched, carry on with those alone.
+async function gmailSignedOut(runId) {
+  const s = await getState();
+  if (s.runId !== runId || s.status !== 'watching') return;
+  if (texts && texts.runId === runId) {
+    await setState({ ...s, email: false, problem: "You're signed out of Gmail, so only texts are watched." });
+    deadline = setTimeout(() => finish(runId, 'timeout'), Math.max(0, s.startedAt + WATCH_MS - Date.now()));
+    return;
+  }
+  return finish(runId, 'signedout');
+}
+
+async function update(runId, fn) {
+  const s = await getState();
+  if (s.runId === runId) await setState(fn(s));
+}
+
+async function finish(runId, status) {
+  await reading; // an email still being opened may yet have the code
+  const s = await getState();
+  if (s.runId !== runId || s.status !== 'watching' || claimed.has(runId)) return;
+  claimed.add(runId);
+  endRun();
+
+  // Time's up, but a code email came in whose code couldn't be read: offer to open it.
+  if (status === 'timeout' && s.unreadable) {
+    await setState({ ...s, status: 'nocode', hit: s.unreadable, reading: null, finishedAt: Date.now() });
+    setBadge('nocode');
+    await announce(s.unreadable, false, Date.now());
+    return closeOffscreen();
+  }
+  await setState({ ...s, status, reading: null, finishedAt: Date.now() });
+  setBadge(status === 'timeout' ? 'none' : 'nocode');
+  await closeOffscreen();
+}
+
+const claimed = new Set(); // runs that already have their result, so a code is never announced twice
+
+async function found({ runId, hit, copied, caughtAt }) {
+  const s = await getState();
+  if (s.runId !== runId || claimed.has(runId)) return;
+  claimed.add(runId);
+  endRun();
+
+  // Fill and show the card first: that's what you're waiting for.
+  const filled = await announce(hit, copied, caughtAt);
+  await setState({ ...s, status: hit.code ? 'found' : 'nocode', hit, copied, filled, reading: null, finishedAt: caughtAt });
+
+  await remember(hit.id);
+
+  setBadge(hit.code ? 'found' : 'nocode');
+  await closeOffscreen();
+}
+
+// Emails and texts that were used (or checked and had no code) are skipped next time.
+async function remember(id) {
+  const { usedIds = [] } = await chrome.storage.local.get('usedIds');
+  await chrome.storage.local.set({ usedIds: [id, ...usedIds.filter((u) => u !== id)].slice(0, 100) });
+}
+
+// --- Text messages (through the Messages helper on this Mac) ---
+
+let texts = null; // { port, runId } while texts are being watched
+let deadline = null; // ends a run that doesn't watch Gmail (Gmail's watcher has its own)
+
+function startTexts(runId, startedAt, usedIds) {
+  const used = new Set(usedIds);
+  let port;
+  try {
+    port = chrome.runtime.connectNative('com.swoop.messages');
+  } catch {
+    return textsUnavailable(runId, 'missing');
+  }
+  texts = { port, runId };
+  port.onMessage.addListener((msg) => onTexts(runId, msg, used));
+  port.onDisconnect.addListener(() => {
+    const error = chrome.runtime.lastError?.message ?? '';
+    if (texts?.port !== port) return; // closed on purpose
+    texts = null;
+    textsUnavailable(runId, /not found|forbidden|access/i.test(error) ? 'missing' : 'stopped');
+  });
+  port.postMessage({ type: 'watch', since: startedAt - LOOKBACK_MS });
+}
+
+function stopTexts() {
+  if (!texts) return;
+  const { port } = texts;
+  texts = null;
+  port.disconnect();
+}
+
+async function onTexts(runId, msg, used) {
+  if (msg.type === 'ready') return update(runId, (s) => ({ ...s, sms: 'ok' }));
+  if (msg.type === 'error') {
+    stopTexts();
+    return textsUnavailable(runId, msg.code === 'no-db' ? 'no-db' : 'no-access');
+  }
+  if (msg.type !== 'messages') return;
+  for (const m of [...msg.items].reverse()) {
+    const id = `sms:${m.id}`;
+    const match = used.has(id) ? null : findCode('', m.text);
+    if (!match) continue;
+    const reply = await copyCode(match.code);
+    return found({
+      runId,
+      hit: { id, source: 'sms', from: m.from, subject: '', preview: m.text, issued: m.date, link: '', code: match.code },
+      copied: Boolean(reply?.copied),
+      caughtAt: Date.now(),
+    });
+  }
+}
+
+// Texts can't be read (helper not installed, no Full Disk Access…). If the page said the
+// code went to your phone, watch email after all rather than nothing.
+async function textsUnavailable(runId, why) {
+  const s = await getState();
+  if (s.runId !== runId || s.status !== 'watching') return;
+  await setState({ ...s, sms: why });
+  if (!s.email) {
+    clearTimeout(deadline);
+    const { usedIds = [] } = await chrome.storage.local.get('usedIds');
+    await setState({ ...(await getState()), email: true });
+    await startEmail(runId, s.accountIndex, usedIds, s.startedAt);
+  }
+}
+
+async function copyCode(code) {
+  await ensureOffscreen();
+  return toOffscreen({ type: 'copy', text: code });
+}
+
+// --- Reading an email whose preview doesn't show the code ---
+
+let reading = Promise.resolve(); // emails are opened one at a time
+
+async function openAndRead(runId, entry) {
+  let s = await getState();
+  if (s.runId !== runId || s.status !== 'watching' || claimed.has(runId)) return;
+  await setState({ ...s, reading: entry.from });
+
+  const text = await readEmailInTab(entry, s.accountIndex);
+  const match = text ? findCode(entry.subject, text) : null;
+
+  s = await getState();
+  if (s.runId !== runId || s.status !== 'watching' || claimed.has(runId)) return;
+  if (!match) {
+    // No code in this one (a sign-in alert, a magic link…). Keep watching, and don't open it again.
+    await setState({ ...s, reading: null, unreadable: entry });
+    await remember(entry.id);
+    return;
+  }
+  await toOffscreen({ type: 'stop' });
+  const reply = await copyCode(match.code);
+  await found({ runId, hit: { ...entry, code: match.code }, copied: Boolean(reply.copied), caughtAt: Date.now() });
+}
+
+// Opens the email in a background tab at the end of the tab strip, reads the newest
+// message's text, and closes the tab again. Your current tab stays in front.
+async function readEmailInTab(entry, accountIndex) {
+  // The feed's link opens the email; if it's missing, build one from the id (given in decimal).
+  const url =
+    entry.link || `https://mail.google.com/mail/u/${accountIndex}/#all/${BigInt(entry.id.split(':').pop()).toString(16)}`;
+  const tab = await chrome.tabs.create({ url, active: false, index: 9999 });
+  const started = Date.now();
+  try {
+    while (Date.now() - started < READ_TIMEOUT_MS) {
+      await new Promise((r) => setTimeout(r, 200));
+      const [frame] = await chrome.scripting
+        .executeScript({ target: { tabId: tab.id }, func: readOpenEmail, args: [Date.now() - started > 6000] })
+        .catch(() => []); // the page is still loading
+      if (frame?.result) return frame.result;
+    }
+    return null;
+  } finally {
+    chrome.tabs.remove(tab.id).catch(() => {});
+  }
+}
+
+// Types the code into the page you're on (if it has a code field and auto-fill is on),
+// then shows the card there. Chrome only lets the extension into that page when you
+// started it from there (toolbar or shortcut) and haven't switched tabs, and never into
+// chrome:// pages; otherwise a system notification is shown instead.
+// Returns what was filled: 'field', 'boxes' or null.
+async function announce(hit, copied, caughtAt) {
+  const [[tab], { autofill = true }, { os }] = await Promise.all([
+    chrome.tabs.query({ active: true, lastFocusedWindow: true }),
+    chrome.storage.local.get('autofill'),
+    chrome.runtime.getPlatformInfo(),
+  ]);
+
+  let filled = null;
+  if (tab?.id && hit.code && autofill) {
+    try {
+      const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: fillCode, args: [hit.code] });
+      filled = frame?.result ?? null;
+    } catch {
+      // No access to this tab.
+    }
+  }
+
+  const payload = {
+    code: hit.code,
+    from: hit.from,
+    link: hit.link,
+    source: hit.source,
+    copied,
+    filled,
+    ageMs: Math.max(0, caughtAt - hit.issued),
+    pasteKey: os === 'mac' ? '⌘V' : 'Ctrl+V',
+  };
+
+  if (tab?.id) {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: showToast, args: [payload] });
+      return filled;
+    } catch {
+      // No access to this tab; fall through to a system notification.
+    }
+  }
+
+  chrome.notifications.create(`code-${Date.now()}`, {
+    type: 'basic',
+    iconUrl: 'icons/128.png',
+    title: hit.code ? `${hit.code}${copied ? ' copied' : ''}` : 'Code email arrived',
+    message: hit.code
+      ? `From ${hit.from}. Paste with ${payload.pasteKey}.`
+      : `From ${hit.from}. Swoop couldn't find the code in it; click to open the email.`,
+    priority: 2,
+  });
+  return filled;
+}
+
+function setBadge(kind) {
+  const look = {
+    watching: ['•••', '#3f3f46'],
+    found: ['✓', '#10b981'],
+    nocode: ['!', '#f59e0b'],
+    none: ['', '#3f3f46'],
+  }[kind];
+  chrome.action.setBadgeText({ text: look[0] });
+  chrome.action.setBadgeBackgroundColor({ color: look[1] });
+  if (kind === 'found') setTimeout(() => chrome.action.setBadgeText({ text: '' }), 8000);
+}
+
+// --- Offscreen page (where the watcher runs) ---
+
+let creating = null;
+let closing = null;
+
+async function ensureOffscreen() {
+  await closing;
+  const open = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
+  if (open.length) return;
+  creating ??= chrome.offscreen
+    .createDocument({
+      url: 'offscreen.html',
+      reasons: ['DOM_PARSER', 'CLIPBOARD'],
+      justification: 'Read the Gmail inbox feed and copy the code to the clipboard.',
+    })
+    .finally(() => {
+      creating = null;
+    });
+  await creating;
+}
+
+async function closeOffscreen() {
+  await creating;
+  closing ??= chrome.offscreen
+    .closeDocument()
+    .catch(() => {})
+    .finally(() => {
+      closing = null;
+    });
+  await closing;
+}
+
+async function toOffscreen(msg) {
+  // The page may need a moment before it listens; retry until it answers.
+  for (let i = 0; i < 20; i++) {
+    const reply = await chrome.runtime.sendMessage({ to: 'offscreen', ...msg }).catch(() => null);
+    if (reply?.ok) return reply;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error('The watcher did not start');
+}

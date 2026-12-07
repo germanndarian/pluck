@@ -1,0 +1,14 @@
+{
+  "name": "swoop-dev",
+  "private": true,
+  "description": "Tests and tooling for Swoop. The extension itself has no dependencies.",
+  "scripts": {
+    "test": "node --test *.test.mjs",
+    "e2e": "node e2e.mjs",
+    "icons": "node make-icons.mjs",
+    "hero": "node make-hero.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}

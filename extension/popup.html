@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Swoop</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="icons/32.png" alt="" width="18" height="18"><span>Swoop</span></div>
+    <div class="head-right">
+      <span class="account" id="account"></span>
+      <button class="icon-btn" data-action="welcome" title="Setup" aria-label="Setup">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section data-view="watching">
+      <div class="radar" aria-hidden="true"><span></span><span></span><span></span><i></i></div>
+      <h1 id="watch-title">Watching your inbox</h1>
+      <p class="sub">Checking every second · <span id="elapsed" class="num">0:00</span></p>
+      <p class="reason" id="reason" hidden></p>
+      <p class="problem" id="problem" hidden></p>
+      <button class="link setup" id="setup-texts" data-action="setup" hidden></button>
+      <p class="reading" id="reading" hidden></p>
+      <button class="ghost" data-action="stop">Stop</button>
+      <button class="link hint" id="shortcut" data-action="shortcuts"></button>
+    </section>
+
+    <section data-view="found">
+      <button class="code" id="code" title="Copy again"></button>
+      <p class="ok">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        <span id="copied-label">Copied to clipboard</span>
+      </p>
+      <p class="sub ellipsis" id="found-meta"></p>
+      <div class="row">
+        <button class="primary" data-action="copy">Copy again</button>
+        <button class="ghost" data-action="start">Watch again</button>
+      </div>
+    </section>
+
+    <section data-view="nocode">
+      <div class="glyph warn" aria-hidden="true">!</div>
+      <h1>Code email arrived</h1>
+      <p class="sub" id="nocode-meta"></p>
+      <div class="row">
+        <button class="primary" data-action="open">Open email</button>
+        <button class="ghost" data-action="start">Watch again</button>
+      </div>
+    </section>
+
+    <section data-view="timeout">
+      <div class="glyph" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+      </div>
+      <h1>No code yet</h1>
+      <p class="sub">Nothing came in for 3 minutes.</p>
+      <button class="primary" data-action="start">Try again</button>
+    </section>
+
+    <section data-view="signedout">
+      <div class="glyph warn" aria-hidden="true">!</div>
+      <h1>Sign in to Gmail first</h1>
+      <p class="sub">Swoop reads the Gmail account you're signed into in Chrome.</p>
+      <button class="primary" data-action="gmail">Open Gmail</button>
+    </section>
+
+    <section data-view="idle">
+      <h1>Ready</h1>
+      <p class="sub">Request your code, then start watching.</p>
+      <button class="primary" data-action="start">Watch for a code</button>
+    </section>
+  </main>
+
+  <footer>
+    <label class="switch">
+      <input type="checkbox" id="autofill" checked>
+      <span class="track" aria-hidden="true"></span>
+      <span>Auto-fill code field</span>
+    </label>
+    <label class="picker">
+      <span>Account</span>
+      <select id="account-index">
+        <option value="0">1</option>
+        <option value="1">2</option>
+        <option value="2">3</option>
+        <option value="3">4</option>
+        <option value="4">5</option>
+      </select>
+    </label>
+  </footer>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
