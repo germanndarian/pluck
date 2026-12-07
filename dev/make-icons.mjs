@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { browserPath } from './browser.mjs';
 
-const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'extension', 'icons');
+const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'icons');
 
 // A swift (a very fast bird) swooping down to the right, mint on a dark tile.
 // The bird is drawn pointing right, then tilted 20° into a dive. Small sizes get a slightly bigger bird.

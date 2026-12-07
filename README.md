@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="extension/icons/128.png" width="88" height="88" alt="Swoop">
+<img src="icons/128.png" width="88" height="88" alt="Swoop">
 
 # Swoop
 
@@ -86,9 +86,9 @@ curl -fsSL https://raw.githubusercontent.com/germanndarian/swoop/main/install.sh
 <summary><b>Windows, Linux, or rather not use Terminal?</b></summary>
 <br>
 
-1. Download **Swoop.zip** from the [latest release](https://github.com/germanndarian/swoop/releases/latest) and unzip it.
+1. Download **Swoop.zip** from the [latest release](https://github.com/germanndarian/swoop/releases/latest) and unzip it. The green **Code → Download ZIP** button on this page works too.
 2. In Chrome, open `chrome://extensions` and switch on **Developer mode** (top right).
-3. Click **Load unpacked** and pick the unzipped **Swoop** folder.
+3. Click **Load unpacked** and pick the unzipped folder.
 4. Follow the welcome page.
 
 Email codes work everywhere. Codes sent by text need a Mac. The welcome page shows how to add texts later.
@@ -138,7 +138,7 @@ flowchart TD
 | **Nothing leaves your computer** | There's no Swoop server and no analytics. Your mail and texts are read on your machine and nowhere else. |
 | **It only looks when you ask** | Swoop watches for at most three minutes after you click it, then stops. |
 | **Only fresh messages** | Only messages from the last two minutes count. Older ones are ignored. |
-| **Every line is readable** | It's a few hundred lines of plain JavaScript and one small Swift file. Start with [`extension/background.js`](extension/background.js). |
+| **Every line is readable** | It's a few hundred lines of plain JavaScript and one small Swift file. Start with [`background.js`](background.js). |
 
 <br>
 
@@ -202,11 +202,14 @@ It's the feed Gmail has served for years to power unread-mail counters. Google d
 ## For developers
 
 ```
-extension/   the Chrome extension (Manifest V3, no dependencies, no build step)
+manifest.json, *.js, *.html, *.css, icons/   the extension (Manifest V3, no dependencies, no build step)
 helper/      the Messages helper for macOS (one Swift file) and its build script
 dev/         tests, screenshot and icon tooling
+docs/        the README's pictures
 install.sh   the Mac installer
 ```
+
+The repository folder *is* the extension, so you can load it in Chrome as it is.
 
 ```bash
 node --test dev/*.test.mjs         # code finding, page reading, Messages helper (on a throwaway database)

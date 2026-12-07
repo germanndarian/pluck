@@ -18,7 +18,7 @@ set -euo pipefail
 
 main() {
   local repo="germanndarian/swoop"
-  local ext_id="lhfcjmeiekjabacidebgfmmnbofoknah" # fixed by the "key" in extension/manifest.json
+  local ext_id="lhfcjmeiekjabacidebgfmmnbofoknah" # fixed by the "key" in manifest.json
   local dest="${SWOOP_DIR:-$HOME/Swoop}"
   local no_open="${SWOOP_NO_OPEN:-}"
 
@@ -62,7 +62,7 @@ main() {
   if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
     here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   fi
-  if [[ -n "$here" && -f "$here/extension/manifest.json" ]]; then
+  if [[ -n "$here" && -f "$here/manifest.json" ]]; then
     src="$here"
     step "Using the Swoop files in $here"
   else
@@ -72,10 +72,11 @@ main() {
     src="$(find "$work" -mindepth 1 -maxdepth 1 -type d | head -1)"
   fi
 
-  # 1. The extension. The helper folder is kept until a new helper is in place.
+  # 1. The extension's own files (not the tests, pictures or helper source).
+  #    The helper folder is kept until a new helper is in place.
   mkdir -p "$dest"
   find "$dest" -mindepth 1 -maxdepth 1 ! -name helper -exec rm -rf {} +
-  cp -R "$src/extension/." "$dest/"
+  cp -R "$src"/manifest.json "$src"/*.js "$src"/*.html "$src"/*.css "$src"/icons "$dest/"
   ok "Swoop is in $dest"
 
   # 2. The Messages helper: a ready-made copy, or built from source when this Mac has Xcode.

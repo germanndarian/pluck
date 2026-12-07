@@ -20,7 +20,11 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'swoop-e2e-'));
 // --- Test copy of the extension ---
 const ext = path.join(tmp, 'ext');
 const root = path.join(here, '..');
-fs.cpSync(path.join(root, 'extension'), ext, { recursive: true });
+// Only the extension's own files, the way the installer copies them.
+fs.mkdirSync(ext);
+for (const f of fs.readdirSync(root)) {
+  if (f === 'icons' || /\.(js|html|css)$/.test(f) || f === 'manifest.json') fs.cpSync(path.join(root, f), path.join(ext, f), { recursive: true });
+}
 const manifest = JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json'), 'utf8'));
 manifest.host_permissions.push('https://site.test/*');
 fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(manifest, null, 2));

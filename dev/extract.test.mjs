@@ -2,7 +2,7 @@
 // All emails below are made-up samples.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findCode, looksLikeCodeEmail, worthOpening } from '../extension/extract.js';
+import { findCode, looksLikeCodeEmail, worthOpening } from '../extract.js';
 
 const finds = [
   ['code in preview', 'Your verification code', 'Hi there, Your verification code is 482913. It expires in 10 minutes.', '482913'],

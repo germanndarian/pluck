@@ -2,7 +2,7 @@
 // Page texts below are made-up samples of "enter your code" screens.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickChannel } from '../extension/channel.js';
+import { pickChannel } from '../channel.js';
 
 const cases = [
   ['texted, masked number', 'Enter the code we texted to (•••) •••-4821', 'sms'],
