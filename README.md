@@ -113,17 +113,15 @@ Email codes work everywhere. Codes sent by text need a Mac. The welcome page sho
 ## How it works
 
 ```mermaid
-flowchart LR
-    A(["You click Swoop"]) --> B{"Reads the page"}
-    B -->|"Check your email"| C["Gmail inbox feed<br/>checked every second"]
-    B -->|"We texted you"| D["Messages on your Mac<br/>through a tiny helper"]
-    B -->|"Can't tell"| E["Both at once"]
-    C --> F(["Finds the code"])
+flowchart TD
+    A(["You click Swoop"]) --> B{"What does the page say?"}
+    B -->|"check your email"| C["📧 Gmail, every second"]
+    B -->|"we texted you"| D["💬 Messages on your Mac"]
+    B -->|"can't tell"| E["📧 + 💬 both"]
+    C --> F(["Code found"])
     D --> F
     E --> F
-    F --> G["Types it into the page"]
-    F --> H["Copies it"]
-    F --> I["Shows the card"]
+    F --> G["Typed in · copied · card shown"]
 ```
 
 - **Email.** Swoop reads Gmail's own inbox feed (the one behind Gmail's unread counter), using the login already in your browser. It checks the Primary and Updates tabs every second. Sometimes the code is hidden from the preview line. Then Swoop opens that one email in a background tab for a moment, reads the code and closes the tab again.
