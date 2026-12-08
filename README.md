@@ -60,6 +60,12 @@ You know it. The site says *"we sent you a code"*. You switch to Gmail and wait.
       Uses the Gmail you're already signed into. No API keys, no Google Cloud project, no passwords.
     </td>
   </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <h3>🛡️ Won't fall for fake sites</h3>
+      Swoop only types a code into the site that sent it. On a look-alike login page it holds the code back and warns you, so a fake site can't use Swoop to get past your two-step login.
+    </td>
+  </tr>
 </table>
 
 <br>
@@ -121,13 +127,33 @@ flowchart TD
     C --> F(["Code found"])
     D --> F
     E --> F
-    F --> G["Typed in · copied · card shown"]
+    F --> H{"Is this page the site that sent it?"}
+    H -->|"yes"| G["Typed in · copied · card shown"]
+    H -->|"no, or can't tell"| I["Copied · warning card"]
 ```
 
 - **Email.** Swoop reads Gmail's own inbox feed (the one behind Gmail's unread counter), using the login already in your browser. It checks the Primary and Updates tabs every second. Sometimes the code is hidden from the preview line. Then Swoop opens that one email in a background tab for a moment, reads the code and closes the tab again.
 - **Texts.** A tiny helper reads new incoming texts from the Messages database on your Mac. Your browser starts it only while Swoop is watching, and it never sends, changes or deletes anything. macOS asks you to allow it once, under Full Disk Access. Only the helper gets that access, never your browser.
 - **Filling in.** Swoop finds the code field: fields marked as one-time codes, rows of digit boxes, and fields labelled *code*, *OTP*, *PIN* and similar. It types the code the way a keyboard would, so the site notices. Pages without a clear code field are left alone.
 - **Finding the code.** Swoop understands English, German, French, Italian and Spanish wording. It skips order numbers, prices, dates, phone numbers and promo codes.
+- **The site check.** Before typing a code in, Swoop compares the page's address with the sender's address. A code from `zillow.com` goes into `www.zillow.com`, but never into `zi11ow-login.com` or `zillow.xyz`.
+
+<br>
+
+## Safe by default
+
+Auto-filling codes comes with one real risk: a fake copy of a login page. The fake page asks the real site to send you a code, then waits for you to type it in. Swoop doesn't fall for that.
+
+<div align="center">
+  <img src="docs/site-check.png" width="620" alt="Swoop's card on a look-alike page: 'Not filled in. This code came from acme.com, but this page is acme-login.net.'">
+</div>
+
+- **Same site: filled in.** The code goes in when the page belongs to whoever sent it. Swoop also knows that some companies use more than one address, like Microsoft (`microsoft.com` and `live.com`).
+- **Different site: held back.** Swoop only copies the code and tells you where it came from and where you are. If the page is right after all, click **Fill in & trust**. Swoop remembers that site and sender, so you only do this once.
+- **Texts.** Most texts don't say which site they're for, so Swoop asks once per site. Texts that end in `@site.com #123456` say it themselves, and fill in right away.
+- **Pages anyone can make**, like Google Forms, never get a code by themselves.
+
+You can see and remove the sites you trusted on the welcome page (Swoop popup → ⚙).
 
 <br>
 
@@ -138,7 +164,7 @@ flowchart TD
 | **Nothing leaves your computer** | There's no Swoop server and no analytics. Your mail and texts are read on your machine and nowhere else. |
 | **It only looks when you ask** | Swoop watches for at most three minutes after you click it, then stops. |
 | **Only fresh messages** | Only messages from the last two minutes count. Older ones are ignored. |
-| **Every line is readable** | It's a few hundred lines of plain JavaScript and one small Swift file. Start with [`background.js`](background.js). |
+| **Every line is readable** | It's a few hundred lines of plain JavaScript and one small Swift file. Start with [`background.js`](background.js), and [`site.js`](site.js) for the site check. |
 
 <br>
 
@@ -166,6 +192,12 @@ Pick the account to watch on the welcome page or at the bottom of Swoop's popup.
 <summary><b>Codes sent by text don't show up</b></summary>
 <br>
 Texts reach Swoop through the Messages app on your Mac. On your iPhone, go to <b>Settings → Apps → Messages → Text Message Forwarding</b> and switch on your Mac. The welcome page (Swoop popup → ⚙) shows exactly what's missing.
+</details>
+
+<details>
+<summary><b>Swoop says “Not filled in”</b></summary>
+<br>
+That's the site check. The code came from a different address than the page you're on, or Swoop couldn't tell where it came from. The code is still copied. Look at the address bar: if it's the site you meant to sign in to, click <b>Fill in & trust</b> on the card (or in the popup) and Swoop remembers it. If it isn't, close the page and don't paste the code.
 </details>
 
 <details>
@@ -212,11 +244,11 @@ install.sh   the Mac installer
 The repository folder *is* the extension, so you can load it in Chrome as it is.
 
 ```bash
-node --test dev/*.test.mjs         # code finding, page reading, Messages helper (on a throwaway database)
+node --test dev/*.test.mjs         # code finding, page reading, site check, Messages helper (on a throwaway database)
 cd dev && npm install && npm run e2e   # the real extension in Chromium, against a fake Gmail and fake Messages
 ```
 
-The end-to-end test loads the real extension, serves a fake Gmail over HTTPS and points the helper at a throwaway Messages database. It runs about 40 checks: speed, auto-fill, texts, the welcome page, and what happens when things go wrong.
+The end-to-end test loads the real extension, serves a fake Gmail over HTTPS and points the helper at a throwaway Messages database. It runs about 50 checks: speed, auto-fill, texts, the site check, the welcome page, and what happens when things go wrong.
 
 <br>
 

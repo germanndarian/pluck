@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Swoop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm+hrc9t7cXXKOqLOwHnppLlyAydWCLwr+pEIlk1AJmXj3jx4beKxdIk0HH50Qtqd2fHRqC+u7VfC/lqSstmKzHcwGGE0FhMWKarLvdsWnNA8acJxtgGlFTJVDyEwUDX4Y2iXCbhD8abVZpnKbbg4q09uZE4UbE9LQBU5qYEolpFsVJW4W2OFlFTx3i5J6qwIi4ZGGUlGmAawcC2HruqY9tRbbAXIaB0haXNdG9Xn3H3/zi0l2UxTionxfEIY+gDoTgITcvIbvGOkdP9NvmY4GzHrdn0g/JC0Di7gmIDtl7orEzYRSNy+y1lJnPsNYFT3BlnIQNFusv9WPYxDijd/XwIDAQAB",
   "description": "Swoops in on Gmail verification codes: fills them in and copies them the second they arrive.",
   "minimum_chrome_version": "116",

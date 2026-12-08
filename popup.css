@@ -101,6 +101,14 @@ section > button, .row { margin-top: 16px; }
 .code:hover { border-color: rgba(52, 211, 153, 0.45); background: #1b1b21; }
 .code:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .ok { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; color: var(--mint); font-weight: 600; font-size: 12.5px; }
+.ok.held { color: var(--amber); }
+.trust {
+  all: unset; box-sizing: border-box; max-width: 100%; margin-top: 10px; padding: 7px 14px; border-radius: 10px; cursor: pointer;
+  font-size: 12.5px; font-weight: 600; color: #1c1405; background: var(--amber);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.trust:hover { filter: brightness(1.08); }
+.trust:focus-visible { outline: 2px solid #fde68a; outline-offset: 2px; }
 .ok svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Icons for the other states */

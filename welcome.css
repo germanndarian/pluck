@@ -159,6 +159,17 @@ select {
 .demo-card input:focus { outline: 2px solid #34d399; outline-offset: 1px; border-color: transparent; }
 .done-note { margin: 16px 0 0; color: var(--mint); font-weight: 600; }
 
+/* Site check */
+.badge.shield { color: var(--mint); background: rgba(52, 211, 153, 0.1); box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.28); }
+.badge.shield svg { position: static; opacity: 1; stroke-width: 2; stroke-dasharray: none; stroke-dashoffset: 0; }
+.trusted { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.trusted li {
+  display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line); color: var(--muted); font-size: 13.5px;
+}
+.trusted li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.trusted li .copy { height: 26px; }
+
 footer { margin-top: 36px; text-align: center; color: var(--faint); font-size: 13.5px; }
 
 @media (prefers-reduced-motion: reduce) {

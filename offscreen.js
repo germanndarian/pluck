@@ -2,6 +2,7 @@
 // write to the clipboard, and keep running while Chrome puts the service worker to sleep.
 import { fetchFeed, feedUrl, SignedOutError } from './feed.js';
 import { findCode, worthOpening } from './extract.js';
+import { boundSite } from './site.js';
 
 // The plain feed is the inbox. Many code emails land in the "Updates" tab, so that
 // feed is checked too. A feed Gmail refuses is dropped for the rest of the run.
@@ -108,7 +109,7 @@ async function watch(opts) {
 function withCode(fresh) {
   for (const e of fresh) {
     const found = findCode(e.subject, e.preview);
-    if (found) return { ...e, code: found.code };
+    if (found) return { ...e, code: found.code, bound: boundSite(e.preview, found.code) };
   }
   return null;
 }

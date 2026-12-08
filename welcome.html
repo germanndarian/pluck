@@ -110,6 +110,21 @@
     </div>
   </section>
 
+  <!-- Site check (nothing to set up) -->
+  <section class="step safety" id="safety">
+    <div class="badge shield" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.3-2.9 8-7 9.5-4.1-1.5-7-5.2-7-9.5V6l7-3z"/><path d="M9 12.2l2.1 2.1L15.2 10"/></svg>
+    </div>
+    <div class="body">
+      <h2>Safe by default <span class="tag">Built in</span></h2>
+      <p class="status">Swoop only types a code into the site that sent it. Somewhere else, like a fake copy of a login page, it only copies the code and warns you.</p>
+      <div id="trusted-wrap" hidden>
+        <p class="hint">Sites you told Swoop to trust anyway:</p>
+        <ul class="trusted" id="trusted"></ul>
+      </div>
+    </div>
+  </section>
+
   <footer>You can open this page again any time: Swoop popup → <b>Setup</b>.</footer>
 </main>
 <script type="module" src="welcome.js"></script>

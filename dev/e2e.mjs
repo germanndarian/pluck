@@ -63,7 +63,9 @@ const gmail = { inbox: [], updates: [], signedOut: false, updatesBroken: false, 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const iso = (t) => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z');
 let nextId = 1797000000000000000n;
-const email = (from, subject, preview, body = preview, issued = Date.now()) => ({ id: String(nextId++), from, subject, preview, body, issued });
+// Code emails come from the site under test (site.test) unless a test says otherwise.
+const email = (from, subject, preview, body = preview, issued = Date.now(), address = 'no-reply@site.test') =>
+  ({ id: String(nextId++), from, subject, preview, body, issued, address });
 const feed = (label, entries) => `<?xml version="1.0" encoding="UTF-8"?>
 <feed version="0.3" xmlns="http://purl.org/atom/ns#"><title>Gmail - ${label} for test.user@example.com</title>
 <tagline>New messages in your Gmail Inbox</tagline><fullcount>${entries.length}</fullcount>
@@ -71,7 +73,7 @@ const feed = (label, entries) => `<?xml version="1.0" encoding="UTF-8"?>
 ${entries.map((e) => `<entry><title>${esc(e.subject)}</title><summary>${esc(e.preview)}</summary>
 <link rel="alternate" href="https://mail.google.com/mail/u/0?account_id=test.user@example.com&amp;message_id=${e.id}&amp;view=conv&amp;extsrc=atom" type="text/html" />
 <modified>${iso(e.issued)}</modified><issued>${iso(e.issued)}</issued><id>tag:gmail.google.com,2004:${e.id}</id>
-<author><name>${esc(e.from)}</name><email>no-reply@example.com</email></author></entry>`).join('\n')}
+<author><name>${esc(e.from)}</name><email>${esc(e.address)}</email></author></entry>`).join('\n')}
 </feed>`;
 
 // Pages on the fake site, like real "enter your code" screens.
@@ -163,6 +165,29 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? '✔' : '✘'} ${name}${detail ? ` (${detail})` : ''}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The card lives in a closed shadow root that page scripts (and Playwright's selectors) can't
+// see into. Chrome's DevTools protocol can: find the button there and click it like a person.
+const clickInCard = async (tab, label) => {
+  const cdp = await context.newCDPSession(tab);
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+  const text = (n) => (n.nodeType === 3 ? n.nodeValue : (n.children ?? []).map(text).join(''));
+  const find = (n) => {
+    if (n.nodeName === 'BUTTON' && text(n).startsWith(label)) return n;
+    for (const c of [...(n.shadowRoots ?? []), ...(n.children ?? [])]) {
+      const hit = find(c);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const button = find(root);
+  if (!button) throw new Error(`no "${label}" button on the card`);
+  const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: button.backendNodeId });
+  const [x1, y1, , , x3, y3] = model.content;
+  await tab.mouse.click((x1 + x3) / 2, (y1 + y3) / 2);
+  await cdp.detach();
+};
+const trusted = async () => (await popup.evaluate(() => chrome.storage.local.get('trusted'))).trusted ?? [];
+let popup;
 const view = (popup) => popup.evaluate(() => document.querySelector('section.active')?.dataset.view);
 
 try {
@@ -174,7 +199,7 @@ try {
   await site.goto('https://site.test/');
 
   // 1. Opening the popup starts watching.
-  const popup = await context.newPage();
+  popup = await context.newPage();
   await popup.setViewportSize({ width: 320, height: 330 });
   await popup.goto(`chrome-extension://${extId}/popup.html`);
   await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'watching');
@@ -212,14 +237,14 @@ try {
   check('toast goes away by itself', true);
 
   // Starts a new run from the popup, opens a page, and delivers a code email.
-  const runOn = async (pagePath, from, subject, preview) => {
+  const runOn = async (pagePath, from, subject, preview, address) => {
     await popup.bringToFront();
     await popup.click('section.active [data-action="start"]');
     await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'watching');
     await site.goto(`https://site.test${pagePath}`);
     await site.bringToFront();
     await sleep(1200);
-    gmail.updates.push(email(from, subject, preview));
+    (gmail.updatesBroken ? gmail.inbox : gmail.updates).push(email(from, subject, preview, undefined, undefined, address));
     await site.waitForFunction(() => document.getElementById('swoop-toast'), null, { timeout: 5000 });
     await popup.waitForFunction(() => ['found', 'nocode'].includes(document.querySelector('section.active')?.dataset.view));
   };
@@ -303,7 +328,7 @@ try {
   check('texted page -> watches texts', (await title()) === 'Watching your texts', await title());
   check('says why', (await popup.textContent('#reason')).includes('phone'));
   const textSent = Date.now();
-  text('72975', 'Your Acme verification code is 246810. Don’t share it with anyone.');
+  text('72975', 'Your Acme verification code is 246810. Don’t share it with anyone.\n\n@site.test #246810');
   await site.waitForFunction(() => document.getElementById('swoop-toast'), null, { timeout: 5000 });
   const tField = await site.evaluate(() => document.querySelector('[name=otp]').value);
   const tClip = await site.evaluate(() => navigator.clipboard.readText());
@@ -332,6 +357,52 @@ try {
   check('...and still catches the emailed code', (await popup.textContent('#code')) === '141421');
   registerHelper();
 
+  // 8. The site check. A code from another site is copied but not typed in, and Swoop says why.
+  await runOn('/', 'Other', 'Your verification code', 'Your verification code is 271828.', 'security@other.test');
+  await sleep(300);
+  const heldField = await site.evaluate(() => document.querySelector('[name=otp]').value);
+  const heldClip = await site.evaluate(() => navigator.clipboard.readText());
+  check('site check: code from another site is not typed in', heldField === '' && heldClip === '271828', `field="${heldField}", clipboard="${heldClip}"`);
+  check('site check: popup says so', (await popup.textContent('#copied-label')) === 'Copied, not filled in');
+  const warnText = await popup.textContent('#site-warn');
+  check('site check: popup names both sites', warnText.includes('other.test') && warnText.includes('site.test'), warnText);
+  await sleep(500);
+  await site.screenshot({ path: path.join(shots, 'toast-warning.png') });
+  await site.screenshot({ path: path.join(shots, 'toast-warning-closeup.png'), clip: { x: 540, y: 340, width: 360, height: 260 } });
+  await popup.screenshot({ path: path.join(shots, 'popup-warning.png') });
+  // "Fill in & trust" in the popup types it in and remembers the pair.
+  check('site check: popup offers "Fill in & trust site.test"', (await popup.textContent('#trust')) === 'Fill in & trust site.test');
+  await popup.click('#trust');
+  await site.waitForFunction(() => document.querySelector('[name=otp]').value === '271828', null, { timeout: 3000 });
+  check('site check: "Fill in & trust" fills it in', true);
+  check('site check: remembers the site + sender pair', (await trusted()).includes('site.test|other.test'));
+  await popup.waitForFunction(() => document.getElementById('copied-label').textContent === 'Filled in and copied');
+  // Next time the same pair fills in by itself.
+  await runOn('/', 'Other', 'Your verification code', 'Your verification code is 577215.', 'security@other.test');
+  check('site check: a trusted pair fills in by itself', (await site.evaluate(() => document.querySelector('[name=otp]').value)) === '577215');
+
+  // 9. A text that doesn't name its site: the card on the page asks, and a real click there fills it in.
+  await startOn('/sms');
+  text('72975', 'Your Acme verification code is 161616.');
+  await site.waitForFunction(() => document.getElementById('swoop-toast'), null, { timeout: 5000 });
+  await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'found');
+  check('site check: unnamed text is not typed in', (await site.evaluate(() => document.querySelector('[name=otp]').value)) === '');
+  // A page script can't press the button for you.
+  await site.evaluate(() => document.getElementById('swoop-toast').click());
+  await sleep(900); // the button ignores clicks in the first moment after the card appears
+  check('site check: the page itself cannot press the button', (await site.evaluate(() => document.querySelector('[name=otp]').value)) === '');
+  await clickInCard(site, 'Fill in & trust');
+  await site.waitForFunction(() => document.querySelector('[name=otp]').value === '161616', null, { timeout: 3000 });
+  check('site check: "Fill in & trust" on the card fills it in', true);
+  check('site check: remembers texts for this site', (await trusted()).includes('site.test|texts'));
+  await sleep(400);
+  await site.screenshot({ path: path.join(shots, 'toast-trusted.png') });
+  await startOn('/sms');
+  text('72975', 'Your Acme verification code is 252525.');
+  await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'found', null, { timeout: 5000 });
+  await sleep(200);
+  check('site check: next text fills in by itself', (await site.evaluate(() => document.querySelector('[name=otp]').value)) === '252525');
+
   // The welcome page: opens on install, checks each step live, and has a working demo.
   check('welcome page opens by itself after install', openedWelcome);
   const welcome = await context.newPage();
@@ -349,6 +420,10 @@ try {
   // For the README picture only: a test browser has no toolbar to pin to, so pretend it's pinned.
   await welcome.evaluate(() => { chrome.action.getUserSettings = async () => ({ isOnToolbar: true }); });
   await welcome.waitForFunction(() => document.getElementById('overall').classList.contains('done'), null, { timeout: 5000 });
+  const listed = await welcome.$$eval('#trusted li', (lis) => lis.map((li) => li.textContent));
+  check('welcome: lists the sites you trusted', listed.length === 2 && listed.some((t) => t.includes('codes sent by text')), listed.join(' / '));
+  // The README picture shows a fresh install, which hasn't trusted any sites yet.
+  await welcome.evaluate(() => { document.getElementById('trusted-wrap').hidden = true; });
   await sleep(900);
   await welcome.screenshot({ path: path.join(shots, 'welcome-done.png'), fullPage: true });
 
@@ -366,9 +441,12 @@ try {
   registerHelper();
   await welcome.waitForFunction(() => document.querySelector('#step-texts').dataset.state === 'done', null, { timeout: 8000 });
   check('welcome: ticks itself off once access is given', true);
+  await welcome.click('[data-forget="site.test|texts"]');
+  await welcome.waitForFunction(() => document.querySelectorAll('#trusted li').length === 1);
+  check('welcome: "Forget" takes a trusted site back', !(await trusted()).includes('site.test|texts'));
   await welcome.close();
 
-  // 8. Signed out of Gmail (on an email page, so texts aren't watched).
+  // 10. Signed out of Gmail (on an email page, so texts aren't watched).
   gmail.signedOut = true;
   await startOn('/', false);
   await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'signedout', null, { timeout: 4000 });
@@ -379,6 +457,10 @@ try {
   check('Gmail requests went to the fake server', gmail.hits.length > 0, `${gmail.hits.length} requests`);
 } catch (e) {
   check('test run', false, e.message);
+  // What Swoop itself thought was going on, to make a failure easier to explain.
+  const state = await popup?.evaluate(() => chrome.storage.session.get('state')).catch(() => null);
+  console.log('Swoop state at the failure:', JSON.stringify(state?.state ?? null, null, 2));
+  console.log(e.stack?.split('\n').find((l) => l.includes('e2e.mjs')) ?? '');
 } finally {
   await context.close();
   server.close();

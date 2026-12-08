@@ -46,9 +46,26 @@ function render() {
   const hit = state.hit;
   if (state.status === 'found' && hit) {
     $('#code').textContent = hit.code;
+    const held = Boolean(state.warn && !state.filled);
+    $('#copied').classList.toggle('held', held);
     $('#copied-label').textContent = state.filled
       ? (state.copied ? 'Filled in and copied' : 'Filled in')
-      : (state.copied ? 'Copied to clipboard' : 'Click the code to copy it');
+      : held
+        ? (state.copied ? 'Copied, not filled in' : 'Not filled in')
+        : (state.copied ? 'Copied to clipboard' : 'Click the code to copy it');
+    // The site check: why the code wasn't typed in, and the way to fill it in anyway.
+    const w = state.warn;
+    const why = !held
+      ? ''
+      : w.why === 'other-site'
+        ? `It came from ${w.from}, but this page is ${w.page}. Check the address before you paste.`
+        : w.why === 'public-page'
+          ? `Anyone can make a page on ${w.host}.`
+          : `Swoop can't tell if this ${hit.source === 'sms' ? 'text' : 'email'} is for ${w.page}.`;
+    $('#site-warn').hidden = !why;
+    $('#site-warn').textContent = why;
+    $('#trust').hidden = !(held && w.canFill && state.held);
+    $('#trust').textContent = w?.remember ? `Fill in & trust ${w.page}` : 'Fill in once';
     if (!state.copied) copy(); // the background copy failed; the popup has focus, so try here
   }
   if (state.status === 'nocode' && hit) {
@@ -91,6 +108,7 @@ const actions = {
   shortcuts: () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }),
   setup: () => chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html#texts') }),
   welcome: () => chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') }),
+  trust: () => chrome.runtime.sendMessage({ to: 'background', type: 'trust' }),
 };
 
 document.addEventListener('click', (e) => {

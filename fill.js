@@ -1,7 +1,8 @@
 // Types the code into the page's code field. Injected with chrome.scripting, so it must be
 // fully self-contained. It never presses a submit button.
 // Returns 'field' or 'boxes' when it filled something, null when there's no clear code field.
-export function fillCode(code) {
+// With onlyLook, it types nothing and only says what it would fill.
+export function fillCode(code, onlyLook = false) {
   const CODE_WORDS = /code|otp|one.?time|passcode|\bpin\b|token|verif|2fa|mfa|totp|security|bestätig|sicherheit|einmal|vérif|codice|código/i;
   // Fields that are clearly something else, judged by their name/id/autocomplete/type only.
   const OTHER_FIELD = /e-?mail|user.?name|login.?name|full.?name|first.?name|last.?name|password|passwort|search|suche|phone|telefon|address|adresse|coupon|promo|gutschein|discount|zip|postal|\bplz\b|card|cvc|cvv/i;
@@ -50,6 +51,7 @@ export function fillCode(code) {
     boxes = [...groups.values()].find((g) => g.length === code.length) ?? null;
   }
   if (boxes) {
+    if (onlyLook) return 'boxes';
     boxes.forEach((box, k) => type(box, code[k]));
     return boxes.map((b) => b.value).join('') === code ? 'boxes' : null;
   }
@@ -79,6 +81,7 @@ export function fillCode(code) {
   }
   if (!best || (bestScore < 40 && best.getAttribute('autocomplete') !== 'one-time-code')) return null;
 
+  if (onlyLook) return 'field';
   type(best, code);
   return clean(best.value).includes(code) ? 'field' : null;
 }

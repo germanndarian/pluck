@@ -3,6 +3,7 @@ import { pageText, pickChannel } from './channel.js';
 import { findCode } from './extract.js';
 import { fillCode } from './fill.js';
 import { readOpenEmail } from './read.js';
+import { boundSite, checkSite, siteOf } from './site.js';
 import { showToast } from './toast.js';
 
 const WATCH_MS = 3 * 60 * 1000; // give up after 3 minutes
@@ -13,10 +14,10 @@ const READ_TIMEOUT_MS = 15 * 1000; // how long an opened email gets to load
 const getState = async () => (await chrome.storage.session.get('state')).state ?? { status: 'idle' };
 const setState = (state) => chrome.storage.session.set({ state });
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.to !== 'background') return;
-  handle(msg).then(
-    () => sendResponse({ ok: true }),
+  handle(msg, sender).then(
+    (result) => sendResponse({ ok: true, result }),
     (e) => sendResponse({ ok: false, error: String(e) }),
   );
   return true;
@@ -37,7 +38,7 @@ chrome.notifications.onClicked.addListener(async (id) => {
   chrome.notifications.clear(id);
 });
 
-async function handle(msg) {
+async function handle(msg, sender) {
   switch (msg.type) {
     case 'start':
       return start();
@@ -54,6 +55,8 @@ async function handle(msg) {
       return finish(msg.runId, 'timeout');
     case 'signedout':
       return gmailSignedOut(msg.runId);
+    case 'trust':
+      return trustAndFill(sender);
   }
 }
 
@@ -165,8 +168,8 @@ async function found({ runId, hit, copied, caughtAt }) {
   endRun();
 
   // Fill and show the card first: that's what you're waiting for.
-  const filled = await announce(hit, copied, caughtAt);
-  await setState({ ...s, status: hit.code ? 'found' : 'nocode', hit, copied, filled, reading: null, finishedAt: caughtAt });
+  const { filled, warn, held } = await announce(hit, copied, caughtAt);
+  await setState({ ...s, status: hit.code ? 'found' : 'nocode', hit, copied, filled, warn, held, reading: null, finishedAt: caughtAt });
 
   await remember(hit.id);
 
@@ -223,9 +226,10 @@ async function onTexts(runId, msg, used) {
     const match = used.has(id) ? null : findCode('', m.text);
     if (!match) continue;
     const reply = await copyCode(match.code);
+    const bound = boundSite(m.text, match.code);
     return found({
       runId,
-      hit: { id, source: 'sms', from: m.from, subject: '', preview: m.text, issued: m.date, link: '', code: match.code },
+      hit: { id, source: 'sms', from: m.from, subject: '', preview: m.text, issued: m.date, link: '', code: match.code, bound },
       copied: Boolean(reply?.copied),
       caughtAt: Date.now(),
     });
@@ -273,7 +277,8 @@ async function openAndRead(runId, entry) {
   }
   await toOffscreen({ type: 'stop' });
   const reply = await copyCode(match.code);
-  await found({ runId, hit: { ...entry, code: match.code }, copied: Boolean(reply.copied), caughtAt: Date.now() });
+  const hit = { ...entry, code: match.code, bound: boundSite(text, match.code) };
+  await found({ runId, hit, copied: Boolean(reply.copied), caughtAt: Date.now() });
 }
 
 // Opens the email in a background tab at the end of the tab strip, reads the newest
@@ -302,23 +307,36 @@ async function readEmailInTab(entry, accountIndex) {
 // then shows the card there. Chrome only lets the extension into that page when you
 // started it from there (toolbar or shortcut) and haven't switched tabs, and never into
 // chrome:// pages; otherwise a system notification is shown instead.
-// Returns what was filled: 'field', 'boxes' or null.
+//
+// The site check: the code is only typed in when the page belongs to whoever sent it
+// (or you said yes to that pair before). Otherwise it's only copied, and the card says why
+// and offers "Fill in & trust".
+// Returns { filled: 'field' | 'boxes' | null, warn, held }.
 async function announce(hit, copied, caughtAt) {
-  const [[tab], { autofill = true }, { os }] = await Promise.all([
+  const [[tab], { autofill = true, trusted = [] }, { os }] = await Promise.all([
     chrome.tabs.query({ active: true, lastFocusedWindow: true }),
-    chrome.storage.local.get('autofill'),
+    chrome.storage.local.get(['autofill', 'trusted']),
     chrome.runtime.getPlatformInfo(),
   ]);
+  const inject = (func, args) =>
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, func, args }).then(
+      ([frame]) => frame?.result ?? null,
+      () => null, // no access to this tab
+    );
 
+  const site = hit.code && tab?.url ? checkSite(tab.url, hit, trusted) : null;
   let filled = null;
-  if (tab?.id && hit.code && autofill) {
-    try {
-      const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: fillCode, args: [hit.code] });
-      filled = frame?.result ?? null;
-    } catch {
-      // No access to this tab.
-    }
+  let held = null; // a code Swoop could have typed in but didn't, because the site didn't match
+  if (tab?.id && hit.code && autofill && site && site.why !== 'no-page') {
+    if (site.fill) filled = await inject(fillCode, [hit.code]);
+    else if (await inject(fillCode, [hit.code, true])) held = { tabId: tab.id, code: hit.code, page: site.page, key: site.key };
   }
+  // Say why it wasn't filled in. A code from a different site gets a warning even when
+  // there's nothing to fill: you may be on a fake copy of the real site.
+  const warn =
+    held || ['other-site', 'public-page'].includes(site?.why)
+      ? { why: site.why, page: site.page, host: new URL(tab.url).hostname, from: site.from, canFill: Boolean(held), remember: Boolean(site.key) }
+      : null;
 
   const payload = {
     code: hit.code,
@@ -327,6 +345,7 @@ async function announce(hit, copied, caughtAt) {
     source: hit.source,
     copied,
     filled,
+    warn,
     ageMs: Math.max(0, caughtAt - hit.issued),
     pasteKey: os === 'mac' ? '⌘V' : 'Ctrl+V',
   };
@@ -334,7 +353,7 @@ async function announce(hit, copied, caughtAt) {
   if (tab?.id) {
     try {
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: showToast, args: [payload] });
-      return filled;
+      return { filled, warn, held };
     } catch {
       // No access to this tab; fall through to a system notification.
     }
@@ -349,6 +368,37 @@ async function announce(hit, copied, caughtAt) {
       : `From ${hit.from}. Swoop couldn't find the code in it; click to open the email.`,
     priority: 2,
   });
+  return { filled, warn, held };
+}
+
+// "Fill in & trust", clicked on the card or in the popup: remember this site + sender pair,
+// then type the held code in. Only the card in that same tab (or Swoop's own popup) may ask,
+// and only while the tab is still on the same site.
+async function trustAndFill(sender) {
+  const s = await getState();
+  const held = s.held;
+  const fromSwoop = sender.url?.startsWith(chrome.runtime.getURL('')); // the popup
+  const fromCard = sender.tab?.id === held?.tabId && sender.frameId === 0; // the card on that page
+  if (!held || !(fromSwoop || fromCard)) return null;
+  const tab = await chrome.tabs.get(held.tabId).catch(() => null);
+  let page = null;
+  try {
+    page = siteOf(new URL(tab.url).hostname);
+  } catch {}
+  if (page !== held.page) return null;
+
+  if (held.key) {
+    const { trusted = [] } = await chrome.storage.local.get('trusted');
+    await chrome.storage.local.set({ trusted: [held.key, ...trusted.filter((k) => k !== held.key)].slice(0, 200) });
+  }
+  const [frame] = await chrome.scripting
+    .executeScript({ target: { tabId: held.tabId }, func: fillCode, args: [held.code] })
+    .catch(() => []);
+  const filled = frame?.result ?? null;
+  const now = await getState();
+  if (now.runId === s.runId && now.held) {
+    await setState({ ...now, filled, held: null, warn: { ...now.warn, canFill: false, trusted: Boolean(filled) } });
+  }
   return filled;
 }
 

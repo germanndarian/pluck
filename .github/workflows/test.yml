@@ -15,4 +15,4 @@ jobs:
         with:
           node-version: 22
       - name: Code finding and page reading
-        run: node --test dev/extract.test.mjs dev/channel.test.mjs
+        run: node --test dev/extract.test.mjs dev/channel.test.mjs dev/site.test.mjs

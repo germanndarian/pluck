@@ -140,6 +140,38 @@ async function demo() {
   $('#step-try').dataset.state = 'done';
 }
 
+// --- Site check: the sites you said yes to anyway, and a way to take that back ---
+async function showTrusted() {
+  const { trusted = [] } = await chrome.storage.local.get('trusted');
+  $('#trusted-wrap').hidden = trusted.length === 0;
+  $('#trusted').replaceChildren(
+    ...trusted.map((key) => {
+      const [page, from] = key.split('|');
+      const li = document.createElement('li');
+      const what = document.createElement('span');
+      const b = document.createElement('b');
+      b.textContent = page;
+      const source = from === 'texts' ? 'codes sent by text' : from === 'email' ? 'code emails' : `codes from ${from}`;
+      what.append(b, ` · ${source}`);
+      const forget = document.createElement('button');
+      forget.className = 'copy';
+      forget.textContent = 'Forget';
+      forget.dataset.forget = key;
+      li.append(what, forget);
+      return li;
+    }),
+  );
+}
+
+async function forget(key) {
+  const { trusted = [] } = await chrome.storage.local.get('trusted');
+  await chrome.storage.local.set({ trusted: trusted.filter((k) => k !== key) });
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.trusted) showTrusted();
+});
+
 // --- Buttons ---
 const actions = {
   gmail: () => chrome.tabs.create({ url: `https://mail.google.com/mail/u/${account}/` }),
@@ -151,6 +183,8 @@ const actions = {
 };
 
 document.addEventListener('click', async (e) => {
+  const forgetButton = e.target.closest('[data-forget]');
+  if (forgetButton) return forget(forgetButton.dataset.forget);
   const copyButton = e.target.closest('[data-copy]');
   if (copyButton) {
     await navigator.clipboard.writeText($(`#${copyButton.dataset.copy}`).textContent.trim());
@@ -187,6 +221,7 @@ $('#account-index').addEventListener('change', async (e) => {
   const shortcut = commands.find((c) => c.name === 'start-watching')?.shortcut;
   if (shortcut) $('#shortcut-hint').textContent = `(or press ${shortcut}) `;
 
+  showTrusted();
   keepChecking(checkPin, () => (done.pin ? 10000 : 1500));
   keepChecking(checkGmail, () => (done.gmail ? 15000 : 3000));
 

@@ -1,6 +1,9 @@
 // The "Code copied" card shown in the bottom-right of the page you're on.
 // Injected with chrome.scripting, so it must be fully self-contained: no imports,
 // no outside variables. Email text is only ever set with textContent.
+// When the site check held the code back (p.warn), the card is amber, says why, and offers
+// "Fill in & trust". That button only reacts to a real click, and not in the first moment
+// after the card appears, so a page can't click it for you or trick you into clicking it.
 export function showToast(p) {
   const HOST_ID = 'swoop-toast';
   document.getElementById(HOST_ID)?.remove();
@@ -48,6 +51,17 @@ export function showToast(p) {
     }
     .code:hover { opacity: 0.8; }
     .note { margin: 3px 0 4px; color: #e4e4e7; }
+    .why { margin: 2px 0 8px; color: #d4d4d8; font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+    .why b { color: #fbbf24; font-weight: 600; }
+    .act {
+      all: unset; box-sizing: border-box; display: block; max-width: 100%; margin: 0 0 8px; padding: 6px 11px; border-radius: 9px;
+      cursor: pointer; font-size: 12.5px; font-weight: 600; color: #1c1405; background: #fbbf24;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: filter 150ms, transform 120ms;
+    }
+    .act:hover { filter: brightness(1.08); }
+    .act:active { transform: scale(0.97); }
+    .act:focus-visible { outline: 2px solid #fde68a; outline-offset: 2px; }
+    .act[disabled] { opacity: 0.6; cursor: default; }
     .meta { font-size: 12px; color: #71717a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .meta a { color: #fbbf24; font-weight: 600; text-decoration: none; }
     .meta a:hover { text-decoration: underline; }
@@ -96,13 +110,65 @@ export function showToast(p) {
   card.setAttribute('role', 'status');
   card.setAttribute('aria-live', 'polite');
 
-  const icon = el('div', p.code ? 'icon ok' : 'icon warn');
-  icon.append(svg(p.code ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 7.5v5.5M12 16.8v.2'));
+  const OK_PATH = 'M5 12.5l4.5 4.5L19 7.5';
+  const WARN_PATH = 'M12 7.5v5.5M12 16.8v.2';
+  const warned = Boolean(p.code && p.warn);
+  const icon = el('div', p.code && !warned ? 'icon ok' : 'icon warn');
+  icon.append(svg(p.code && !warned ? OK_PATH : WARN_PATH));
 
   const body = el('div', 'body');
   const title = el('div', 'title');
 
-  if (p.code) {
+  const meta = () => el('div', 'meta', `${p.source === 'sms' ? 'text from' : 'from'} ${p.from} · ${ago(p.ageMs)}`);
+  // Writes "text <b>bold</b> text" with textContent only.
+  const sentence = (cls, parts) => {
+    const n = el('div', cls);
+    parts.forEach((part, i) => n.append(i % 2 ? el('b', null, part) : document.createTextNode(part)));
+    return n;
+  };
+
+  if (warned) {
+    const w = p.warn;
+    const label = el('span', null, 'Not filled in');
+    title.append(label);
+    if (p.copied) title.append(el('kbd', null, p.pasteKey));
+    const code = el('button', 'code', p.code);
+    code.title = 'Copy again';
+    code.addEventListener('click', () => navigator.clipboard.writeText(p.code).then(() => (label.textContent = 'Copied again'), () => {}));
+    const message = sentence(
+      'why',
+      w.why === 'other-site'
+        ? ['This code came from ', w.from, ', but this page is ', w.page, '. Check the address before you paste.']
+        : w.why === 'public-page'
+          ? ['Anyone can make a page on ', w.host, ', so Swoop never fills codes in here by itself.']
+          : [`Swoop can't tell if this ${p.source === 'sms' ? 'text' : 'email'} is for `, w.page, '.'],
+    );
+    body.append(title, code, message);
+
+    if (w.canFill) {
+      const act = el('button', 'act', w.remember ? `Fill in & trust ${w.page}` : 'Fill in once');
+      const shownAt = performance.now();
+      act.addEventListener('click', async (e) => {
+        if (!e.isTrusted || performance.now() - shownAt < 700) return;
+        act.disabled = true;
+        const reply = await chrome.runtime.sendMessage({ to: 'background', type: 'trust' }).catch(() => null);
+        if (reply?.result) {
+          label.textContent = p.copied ? 'Filled in & copied' : 'Code filled in';
+          label.parentElement.querySelector('kbd')?.remove();
+          icon.className = 'icon ok';
+          icon.replaceChildren(svg(OK_PATH));
+          bar.className = 'bar';
+          message.replaceChildren(w.remember ? 'Trusted. Next time Swoop fills it in right away.' : 'Filled in.');
+          act.remove();
+        } else {
+          message.replaceChildren(`Couldn't fill it in. Paste it with ${p.pasteKey}.`);
+          act.remove();
+        }
+      });
+      body.append(act);
+    }
+    body.append(meta());
+  } else if (p.code) {
     const label = el('span', null, p.filled ? (p.copied ? 'Filled in & copied' : 'Code filled in') : p.copied ? 'Code copied' : 'Code found · click to copy');
     title.append(label);
     if (p.copied && !p.filled) title.append(el('kbd', null, p.pasteKey));
@@ -116,7 +182,7 @@ export function showToast(p) {
         label.textContent = 'Select and copy the code';
       }
     });
-    body.append(title, code, el('div', 'meta', `${p.source === 'sms' ? 'text from' : 'from'} ${p.from} · ${ago(p.ageMs)}`));
+    body.append(title, code, meta());
   } else {
     title.append(el('span', null, 'Code email arrived'));
     const meta = el('div', 'meta');
@@ -132,8 +198,8 @@ export function showToast(p) {
   close.setAttribute('aria-label', 'Dismiss');
   close.append(svg('M2 2l8 8M10 2l-8 8', '0 0 12 12'));
 
-  const bar = el('div', p.code ? 'bar' : 'bar warn');
-  card.style.setProperty('--life', p.code ? '6s' : '12s');
+  const bar = el('div', p.code && !warned ? 'bar' : 'bar warn');
+  card.style.setProperty('--life', warned ? '20s' : p.code ? '6s' : '12s');
 
   let gone = false;
   const dismiss = () => {

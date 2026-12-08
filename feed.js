@@ -33,6 +33,7 @@ export function parseFeed(xml) {
       subject: text(e, 'title'),
       preview: text(e, 'summary'),
       from: text(e, 'name') || text(e, 'email') || 'Unknown sender',
+      fromEmail: text(e, 'email'), // the sender's address, used by the site check
       issued: Date.parse(time) || 0,
       link: e.getElementsByTagName('link')[0]?.getAttribute('href') ?? '',
     };
