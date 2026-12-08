@@ -25,7 +25,7 @@ main() {
   # The extensions that may talk to the Messages helper: Pluck loaded from its folder (its ID is
   # fixed by the "key" in manifest.json) and Pluck from the Chrome Web Store.
   local dev_id="lhfcjmeiekjabacidebgfmmnbofoknah"
-  local store_id="" # filled in once the Chrome Web Store has given Pluck its ID
+  local store_id="jaeekghajdblpjgfnhdadpnacinacckc" # Pluck in the Chrome Web Store
   local dest="${PLUCK_DIR:-$HOME/Pluck}"
   local no_open="${PLUCK_NO_OPEN:-}"
   local helper_only=""
