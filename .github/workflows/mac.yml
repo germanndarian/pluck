@@ -44,3 +44,13 @@ jobs:
           test -x "$home/Pluck/helper/pluck-messages"
           test ! -e "$home/Pluck/manifest.json"
           node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$home/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.pluck.messages.json"
+      - name: Installer from GitHub (the helper must match its checksum)
+        run: |
+          home="$(mktemp -d)"
+          HOME="$home" PLUCK_NO_OPEN=1 bash -s -- --helper-only < install.sh
+          test -x "$home/Pluck/helper/pluck-messages"
+          # A wrong checksum must stop the installer before it installs anything.
+          sed 's/^  local helper_sha256=".*"/  local helper_sha256="0000"/' install.sh > "$RUNNER_TEMP/tampered.sh"
+          home="$(mktemp -d)"
+          if HOME="$home" PLUCK_NO_OPEN=1 bash < "$RUNNER_TEMP/tampered.sh"; then echo "a wrong checksum was accepted"; exit 1; fi
+          test ! -e "$home/Pluck"

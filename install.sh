@@ -26,6 +26,10 @@ main() {
   # fixed by the "key" in manifest.json) and Pluck from the Chrome Web Store.
   local dev_id="lhfcjmeiekjabacidebgfmmnbofoknah"
   local store_id="jaeekghajdblpjgfnhdadpnacinacckc" # Pluck in the Chrome Web Store
+  # Downloads come from this one release, and the Messages helper has to match this SHA-256
+  # before it's installed. Making a release? Update both lines (see the README).
+  local release="v1.2.0"
+  local helper_sha256="51027e365201d1e730ebc03ae9d45ad956746210979e5913ca23970d51096ae7"
   local dest="${PLUCK_DIR:-$HOME/Pluck}"
   local no_open="${PLUCK_NO_OPEN:-}"
   local helper_only=""
@@ -72,19 +76,35 @@ main() {
   work="$(mktemp -d)" # global, so the cleanup below can still see it when the script ends
   trap 'rm -rf "$work"' EXIT
 
-  # Use the files next to this script when run from a download of the repo, else fetch them.
-  local here="" src=""
+  # Use the files next to this script when run from a copy of the repo, else download the release.
+  # --helper-only needs none of them.
+  local here="" src="" local_mode=""
   if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
     here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   fi
   if [[ -n "$here" && -f "$here/manifest.json" ]]; then
     src="$here"
+    local_mode=1
     step "Using the Pluck files in $here"
-  else
-    step "Downloading Pluck…"
-    curl -fsSL "https://github.com/$repo/archive/refs/heads/main.tar.gz" | tar -xz -C "$work" \
+  elif [[ -z "$helper_only" ]]; then
+    step "Downloading Pluck ($release)…"
+    curl -fsSL "https://github.com/$repo/archive/refs/tags/$release.tar.gz" | tar -xz -C "$work" \
       || fail "The download didn't work. Check your internet connection and try again."
     src="$(find "$work" -mindepth 1 -maxdepth 1 -type d | head -1)"
+  fi
+
+  # The Messages helper, fetched before anything on this Mac changes. From a copy of the repo on a
+  # Mac with Xcode it's built from that copy. Otherwise it's downloaded from the release and has to
+  # match its SHA-256: if it doesn't, the installer stops and installs nothing.
+  step "Getting the Messages helper (for codes sent by text)…"
+  local new_helper=""
+  if [[ -n "$local_mode" ]] && command -v swiftc >/dev/null 2>&1 \
+     && bash "$src/helper/build.sh" "$work/pluck-messages" >/dev/null 2>&1; then
+    new_helper="$work/pluck-messages"
+  elif curl -fsSL "https://github.com/$repo/releases/download/$release/pluck-messages" -o "$work/pluck-messages" 2>/dev/null; then
+    [[ "$(shasum -a 256 "$work/pluck-messages" | cut -d' ' -f1)" == "$helper_sha256" ]] \
+      || fail "The downloaded Messages helper doesn't match its checksum, so nothing was installed. Please report it: https://github.com/$repo/issues"
+    new_helper="$work/pluck-messages"
   fi
 
   # 1. The extension's own files (not the tests, pictures or helper source).
@@ -97,22 +117,16 @@ main() {
     ok "Pluck is in $dest"
   fi
 
-  # 2. The Messages helper: a ready-made copy, or built from source when this Mac has Xcode.
+  # 2. Put the helper in place.
   local helper="$dest/helper/pluck-messages"
   mkdir -p "$dest/helper"
-  step "Adding the Messages helper (for codes sent by text)…"
-  fetch_helper() {
-    curl -fsSL "https://github.com/$repo/releases/latest/download/pluck-messages" -o "$work/helper" 2>/dev/null \
-      && file "$work/helper" | grep -q "Mach-O" \
-      && mv -f "$work/helper" "$helper"
-  }
-  build_helper() {
-    command -v swiftc >/dev/null 2>&1 && [[ -f "$src/helper/build.sh" ]] && bash "$src/helper/build.sh" "$helper" >/dev/null 2>&1
-  }
-  if [[ -n "$here" ]]; then build_helper || fetch_helper || true; else fetch_helper || build_helper || true; fi
-  if [[ -x "$helper" ]] || chmod +x "$helper" 2>/dev/null; then
+  if [[ -n "$new_helper" ]]; then
+    mv -f "$new_helper" "$helper"
+    chmod +x "$helper"
     xattr -d com.apple.quarantine "$helper" 2>/dev/null || true
     ok "Messages helper ready"
+  elif [[ -x "$helper" ]]; then
+    note "Couldn't download a new Messages helper, so the one you have stays."
   else
     note "Couldn't get the Messages helper. Email codes work anyway; run this again later for texts."
   fi
