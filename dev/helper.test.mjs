@@ -9,8 +9,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'swoop-helper-'));
-const host = path.join(tmp, 'swoop-messages');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pluck-helper-'));
+const host = path.join(tmp, 'pluck-messages');
 const fake = path.join(tmp, 'fake-messages');
 const db = path.join(tmp, 'chat.db');
 
@@ -23,7 +23,7 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 // Talks to the helper the way Chrome does: 4-byte length + JSON.
 function startHelper(dbPath) {
-  const child = spawn(host, [], { env: { ...process.env, SWOOP_CHAT_DB: dbPath } });
+  const child = spawn(host, [], { env: { ...process.env, PLUCK_CHAT_DB: dbPath } });
   const inbox = [];
   let buffer = Buffer.alloc(0);
   child.stdout.on('data', (chunk) => {

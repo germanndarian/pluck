@@ -5,7 +5,7 @@
 // "Fill in & trust". That button only reacts to a real click, and not in the first moment
 // after the card appears, so a page can't click it for you or trick you into clicking it.
 export function showToast(p) {
-  const HOST_ID = 'swoop-toast';
+  const HOST_ID = 'pluck-toast';
   document.getElementById(HOST_ID)?.remove();
 
   const host = document.createElement('div');
@@ -140,8 +140,8 @@ export function showToast(p) {
       w.why === 'other-site'
         ? ['This code came from ', w.from, ', but this page is ', w.page, '. Check the address before you paste.']
         : w.why === 'public-page'
-          ? ['Anyone can make a page on ', w.host, ', so Swoop never fills codes in here by itself.']
-          : [`Swoop can't tell if this ${p.source === 'sms' ? 'text' : 'email'} is for `, w.page, '.'],
+          ? ['Anyone can make a page on ', w.host, ', so Pluck never fills codes in here by itself.']
+          : [`Pluck can't tell if this ${p.source === 'sms' ? 'text' : 'email'} is for `, w.page, '.'],
     );
     body.append(title, code, message);
 
@@ -158,7 +158,7 @@ export function showToast(p) {
           icon.className = 'icon ok';
           icon.replaceChildren(svg(OK_PATH));
           bar.className = 'bar';
-          message.replaceChildren(w.remember ? 'Trusted. Next time Swoop fills it in right away.' : 'Filled in.');
+          message.replaceChildren(w.remember ? 'Trusted. Next time Pluck fills it in right away.' : 'Filled in.');
           act.remove();
         } else {
           message.replaceChildren(`Couldn't fill it in. Paste it with ${p.pasteKey}.`);

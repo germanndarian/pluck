@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="icons/128.png" width="88" height="88" alt="Swoop">
+<img src="icons/128.png" width="88" height="88" alt="Pluck">
 
-# Swoop
+# Pluck
 
 ### Verification codes, caught mid-air.
 
-Swoop watches your Gmail and your texts for that *"your code is 482913"* message.<br>
-The moment it lands, Swoop types the code into the page and copies it for you.
+Pluck watches your Gmail and your texts for that *"your code is 482913"* message.<br>
+The moment it lands, Pluck types the code into the page and copies it for you.
 
 <br>
 
@@ -17,7 +17,7 @@ The moment it lands, Swoop types the code into the page and copies it for you.
 
 <br><br>
 
-<img src="docs/hero.svg" width="100%" alt="A code arrives by email and Swoop fills it into the login page">
+<img src="docs/hero.svg" width="100%" alt="A code arrives by email and Pluck fills it into the login page">
 
 </div>
 
@@ -27,7 +27,7 @@ The moment it lands, Swoop types the code into the page and copies it for you.
 
 You know it. The site says *"we sent you a code"*. You switch to Gmail and wait. You refresh, open the email, find the code, copy it, switch back and paste.
 
-**With Swoop, you click once.** The code shows up in the field, usually less than a second after it arrives.
+**With Pluck, you click once.** The code shows up in the field, usually less than a second after it arrives.
 
 <table>
   <tr>
@@ -43,17 +43,17 @@ You know it. The site says *"we sent you a code"*. You switch to Gmail and wait.
   <tr>
     <td valign="top">
       <h3>📱 Email <i>and</i> texts</h3>
-      On a Mac with an iPhone, Swoop also catches codes sent by text message. It reads them from the Messages app.
+      On a Mac with an iPhone, Pluck also catches codes sent by text message. It reads them from the Messages app.
     </td>
     <td valign="top">
       <h3>👀 Reads the page</h3>
-      <i>"We texted you a code"</i> → Swoop watches your texts. <i>"Check your email"</i> → it watches Gmail. Can't tell? It watches both.
+      <i>"We texted you a code"</i> → Pluck watches your texts. <i>"Check your email"</i> → it watches Gmail. Can't tell? It watches both.
     </td>
   </tr>
   <tr>
     <td valign="top">
       <h3>🔒 Private by design</h3>
-      No servers, no accounts, no tracking. Swoop only looks while it's watching, and only at messages from the last two minutes.
+      No servers, no accounts, no tracking. Pluck only looks while it's watching, and only at messages from the last two minutes.
     </td>
     <td valign="top">
       <h3>🧩 Zero configuration</h3>
@@ -63,7 +63,7 @@ You know it. The site says *"we sent you a code"*. You switch to Gmail and wait.
   <tr>
     <td colspan="2" valign="top">
       <h3>🛡️ Won't fall for fake sites</h3>
-      Swoop only types a code into the site that sent it. On a look-alike login page it holds the code back and warns you, so a fake site can't use Swoop to get past your two-step login.
+      Pluck only types a code into the site that sent it. On a look-alike login page it holds the code back and warns you, so a fake site can't use Pluck to get past your two-step login.
     </td>
   </tr>
 </table>
@@ -77,22 +77,22 @@ You know it. The site says *"we sent you a code"*. You switch to Gmail and wait.
 **1.** Open **Terminal**: press <kbd>⌘</kbd> <kbd>Space</kbd>, type `Terminal`, press <kbd>Return</kbd>. Paste this and press <kbd>Return</kbd>:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/germanndarian/swoop/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/germanndarian/pluck/main/install.sh | bash
 ```
 
 **2.** Chrome opens its extensions page. Switch on **Developer mode** (top right), then click **Load unpacked**. Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>, <kbd>⌘</kbd> <kbd>V</kbd>, <kbd>Return</kbd>, and click **Select**. The folder's location is already copied for you.
 
-**3.** Swoop opens its welcome page and walks you through the rest. Every step **ticks itself off** the moment it's done, so you always know where you are.
+**3.** Pluck opens its welcome page and walks you through the rest: pin it, give it your OK, and check that Gmail is connected. Every step **ticks itself off** the moment it's done, so you always know where you are.
 
 <div align="center">
-  <img src="docs/welcome.png" width="680" alt="Swoop's welcome page with every step ticked off">
+  <img src="docs/welcome.png" width="680" alt="Pluck's welcome page with every step ticked off">
 </div>
 
 <details>
 <summary><b>Windows, Linux, or rather not use Terminal?</b></summary>
 <br>
 
-1. Download **Swoop.zip** from the [latest release](https://github.com/germanndarian/swoop/releases/latest) and unzip it. The green **Code → Download ZIP** button on this page works too.
+1. Download **Pluck.zip** from the [latest release](https://github.com/germanndarian/pluck/releases/latest) and unzip it. The green **Code → Download ZIP** button on this page works too.
 2. In Chrome, open `chrome://extensions` and switch on **Developer mode** (top right).
 3. Click **Load unpacked** and pick the unzipped folder.
 4. Follow the welcome page.
@@ -105,13 +105,13 @@ Email codes work everywhere. Codes sent by text need a Mac. The welcome page sho
 ## Use it
 
 1. Ask a site to send you a code.
-2. Click **Swoop** in your toolbar, or press <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>C</kbd> (<kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>C</kbd> on Windows) on any tab.
+2. Click **Pluck** in your toolbar, or press <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>C</kbd> (<kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>C</kbd> on Windows) on any tab.
 3. That's it. The code is typed in and on your clipboard.
 
 <div align="center">
-  <img src="docs/in-action.png" width="560" alt="A login page with the code filled in and Swoop's 'Filled in & copied' card">
+  <img src="docs/in-action.png" width="560" alt="A login page with the code filled in and Pluck's 'Filled in & copied' card">
   &nbsp;
-  <img src="docs/popup.png" width="240" alt="Swoop's popup showing the code it caught">
+  <img src="docs/popup.png" width="240" alt="Pluck's popup showing the code it caught">
 </div>
 
 <br>
@@ -120,7 +120,7 @@ Email codes work everywhere. Codes sent by text need a Mac. The welcome page sho
 
 ```mermaid
 flowchart TD
-    A(["You click Swoop"]) --> B{"What does the page say?"}
+    A(["You click Pluck"]) --> B{"What does the page say?"}
     B -->|"check your email"| C["📧 Gmail, every second"]
     B -->|"we texted you"| D["💬 Messages on your Mac"]
     B -->|"can't tell"| E["📧 + 💬 both"]
@@ -132,28 +132,28 @@ flowchart TD
     H -->|"no, or can't tell"| I["Copied · warning card"]
 ```
 
-- **Email.** Swoop reads Gmail's own inbox feed (the one behind Gmail's unread counter), using the login already in your browser. It checks the Primary and Updates tabs every second. Sometimes the code is hidden from the preview line. Then Swoop opens that one email in a background tab for a moment, reads the code and closes the tab again.
-- **Texts.** A tiny helper reads new incoming texts from the Messages database on your Mac. Your browser starts it only while Swoop is watching, and it never sends, changes or deletes anything. macOS asks you to allow it once, under Full Disk Access. Only the helper gets that access, never your browser.
-- **Filling in.** Swoop finds the code field: fields marked as one-time codes, rows of digit boxes, and fields labelled *code*, *OTP*, *PIN* and similar. It types the code the way a keyboard would, so the site notices. Pages without a clear code field are left alone.
-- **Finding the code.** Swoop understands English, German, French, Italian and Spanish wording. It skips order numbers, prices, dates, phone numbers and promo codes.
-- **The site check.** Before typing a code in, Swoop compares the page's address with the sender's address. A code from `zillow.com` goes into `www.zillow.com`, but never into `zi11ow-login.com` or `zillow.xyz`.
+- **Email.** Pluck reads Gmail's own inbox feed (the one behind Gmail's unread counter), using the login already in your browser. It checks the Primary and Updates tabs every second. Sometimes the code is hidden from the preview line. Then Pluck opens that one email in a background tab for a moment, reads the code and closes the tab again.
+- **Texts.** A tiny helper reads new incoming texts from the Messages database on your Mac. Your browser starts it only while Pluck is watching, and it never sends, changes or deletes anything. macOS asks you to allow it once, under Full Disk Access. Only the helper gets that access, never your browser.
+- **Filling in.** Pluck finds the code field: fields marked as one-time codes, rows of digit boxes, and fields labelled *code*, *OTP*, *PIN* and similar. It types the code the way a keyboard would, so the site notices. Pages without a clear code field are left alone.
+- **Finding the code.** Pluck understands English, German, French, Italian and Spanish wording. It skips order numbers, prices, dates, phone numbers and promo codes.
+- **The site check.** Before typing a code in, Pluck compares the page's address with the sender's address. A code from `zillow.com` goes into `www.zillow.com`, but never into `zi11ow-login.com` or `zillow.xyz`.
 
 <br>
 
 ## Safe by default
 
-Auto-filling codes comes with one real risk: a fake copy of a login page. The fake page asks the real site to send you a code, then waits for you to type it in. Swoop doesn't fall for that.
+Auto-filling codes comes with one real risk: a fake copy of a login page. The fake page asks the real site to send you a code, then waits for you to type it in. Pluck doesn't fall for that.
 
 <div align="center">
-  <img src="docs/site-check.png" width="620" alt="Swoop's card on a look-alike page: 'Not filled in. This code came from acme.com, but this page is acme-login.net.'">
+  <img src="docs/site-check.png" width="620" alt="Pluck's card on a look-alike page: 'Not filled in. This code came from acme.com, but this page is acme-login.net.'">
 </div>
 
-- **Same site: filled in.** The code goes in when the page belongs to whoever sent it. Swoop also knows that some companies use more than one address, like Microsoft (`microsoft.com` and `live.com`).
-- **Different site: held back.** Swoop only copies the code and tells you where it came from and where you are. If the page is right after all, click **Fill in & trust**. Swoop remembers that site and sender, so you only do this once.
-- **Texts.** Most texts don't say which site they're for, so Swoop asks once per site. Texts that end in `@site.com #123456` say it themselves, and fill in right away.
+- **Same site: filled in.** The code goes in when the page belongs to whoever sent it. Pluck also knows that some companies use more than one address, like Microsoft (`microsoft.com` and `live.com`).
+- **Different site: held back.** Pluck only copies the code and tells you where it came from and where you are. If the page is right after all, click **Fill in & trust**. Pluck remembers that site and sender, so you only do this once.
+- **Texts.** Most texts don't say which site they're for, so Pluck asks once per site. Texts that end in `@site.com #123456` say it themselves, and fill in right away.
 - **Pages anyone can make**, like Google Forms, never get a code by themselves.
 
-You can see and remove the sites you trusted on the welcome page (Swoop popup → ⚙).
+You can see and remove the sites you trusted on the welcome page (Pluck popup → ⚙).
 
 <br>
 
@@ -161,10 +161,13 @@ You can see and remove the sites you trusted on the welcome page (Swoop popup �
 
 |  |  |
 |---|---|
-| **Nothing leaves your computer** | There's no Swoop server and no analytics. Your mail and texts are read on your machine and nowhere else. |
-| **It only looks when you ask** | Swoop watches for at most three minutes after you click it, then stops. |
+| **You decide** | Pluck reads nothing until you click **Allow** on its welcome page, and you can take that back there any time. |
+| **Nothing leaves your computer** | There's no Pluck server and no analytics. Your mail and texts are read on your machine and nowhere else. |
+| **It only looks when you ask** | Pluck watches for at most three minutes after you click it, then stops. |
 | **Only fresh messages** | Only messages from the last two minutes count. Older ones are ignored. |
 | **Every line is readable** | It's a few hundred lines of plain JavaScript and one small Swift file. Start with [`background.js`](background.js), and [`site.js`](site.js) for the site check. |
+
+The [privacy policy](PRIVACY.md) lists exactly what Pluck reads, what it keeps, and why it needs each permission.
 
 <br>
 
@@ -173,43 +176,43 @@ You can see and remove the sites you trusted on the welcome page (Swoop popup �
 <details>
 <summary><b>Why does Chrome need "Developer mode"?</b></summary>
 <br>
-Swoop isn't in the Chrome Web Store, so Chrome loads it straight from the folder on your computer. Developer mode is the switch that allows that. It doesn't change anything else about Chrome.
+Pluck isn't in the Chrome Web Store, so Chrome loads it straight from the folder on your computer. Developer mode is the switch that allows that. It doesn't change anything else about Chrome.
 </details>
 
 <details>
 <summary><b>The welcome page says I'm not signed in to Gmail</b></summary>
 <br>
-Swoop uses the Gmail account signed in to the same Chrome profile. Click <b>Sign in to Gmail</b>, sign in, and come back. The step ticks itself off.
+Pluck uses the Gmail account signed in to the same Chrome profile. Click <b>Sign in to Gmail</b>, sign in, and come back. The step ticks itself off.
 </details>
 
 <details>
 <summary><b>I have more than one Gmail account</b></summary>
 <br>
-Pick the account to watch on the welcome page or at the bottom of Swoop's popup. 1 is the account you signed into first.
+Pick the account to watch on the welcome page or at the bottom of Pluck's popup. 1 is the account you signed into first.
 </details>
 
 <details>
 <summary><b>Codes sent by text don't show up</b></summary>
 <br>
-Texts reach Swoop through the Messages app on your Mac. On your iPhone, go to <b>Settings → Apps → Messages → Text Message Forwarding</b> and switch on your Mac. The welcome page (Swoop popup → ⚙) shows exactly what's missing.
+Texts reach Pluck through the Messages app on your Mac. On your iPhone, go to <b>Settings → Apps → Messages → Text Message Forwarding</b> and switch on your Mac. The welcome page (Pluck popup → ⚙) shows exactly what's missing.
 </details>
 
 <details>
-<summary><b>Swoop says “Not filled in”</b></summary>
+<summary><b>Pluck says “Not filled in”</b></summary>
 <br>
-That's the site check. The code came from a different address than the page you're on, or Swoop couldn't tell where it came from. The code is still copied. Look at the address bar: if it's the site you meant to sign in to, click <b>Fill in & trust</b> on the card (or in the popup) and Swoop remembers it. If it isn't, close the page and don't paste the code.
+That's the site check. The code came from a different address than the page you're on, or Pluck couldn't tell where it came from. The code is still copied. Look at the address bar: if it's the site you meant to sign in to, click <b>Fill in & trust</b> on the card (or in the popup) and Pluck remembers it. If it isn't, close the page and don't paste the code.
 </details>
 
 <details>
 <summary><b>Does it work in Brave, Edge, Arc or Vivaldi?</b></summary>
 <br>
-Yes. They're all built on Chrome. Load Swoop the same way, on their extensions page. The Mac installer also connects the Messages helper to them.
+Yes. They're all built on Chrome. Load Pluck the same way, on their extensions page. The Mac installer also connects the Messages helper to them.
 </details>
 
 <details>
 <summary><b>How do I update?</b></summary>
 <br>
-Run the install command again. Then open <code>chrome://extensions</code> and click the ↻ arrow on Swoop.
+Run the install command again. Then open <code>chrome://extensions</code> and click the ↻ arrow on Pluck.
 </details>
 
 <details>
@@ -217,16 +220,16 @@ Run the install command again. Then open <code>chrome://extensions</code> and cl
 <br>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/germanndarian/swoop/main/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/germanndarian/pluck/main/install.sh | bash -s -- --uninstall
 ```
 
-Then click **Remove** on Swoop in `chrome://extensions`, and remove `swoop-messages` from Full Disk Access in System Settings.
+Then click **Remove** on Pluck in `chrome://extensions`, and remove `pluck-messages` from Full Disk Access in System Settings.
 </details>
 
 <details>
 <summary><b>Is the Gmail feed official?</b></summary>
 <br>
-It's the feed Gmail has served for years to power unread-mail counters. Google documents it, though mainly for Workspace accounts. It works for personal Gmail today. If Google ever changes it, Swoop will need an update.
+It's the feed Gmail has served for years to power unread-mail counters. Google documents it, though mainly for Workspace accounts. It works for personal Gmail today. If Google ever changes it, Pluck will need an update.
 </details>
 
 <br>
@@ -236,7 +239,7 @@ It's the feed Gmail has served for years to power unread-mail counters. Google d
 ```
 manifest.json, *.js, *.html, *.css, icons/   the extension (Manifest V3, no dependencies, no build step)
 helper/      the Messages helper for macOS (one Swift file) and its build script
-dev/         tests, screenshot and icon tooling
+dev/         tests, screenshot and icon tooling, the Chrome Web Store build
 docs/        the README's pictures
 install.sh   the Mac installer
 ```
@@ -246,9 +249,10 @@ The repository folder *is* the extension, so you can load it in Chrome as it is.
 ```bash
 node --test dev/*.test.mjs         # code finding, page reading, site check, Messages helper (on a throwaway database)
 cd dev && npm install && npm run e2e   # the real extension in Chromium, against a fake Gmail and fake Messages
+cd dev && npm run store                # the zip to upload to the Chrome Web Store, in dist/
 ```
 
-The end-to-end test loads the real extension, serves a fake Gmail over HTTPS and points the helper at a throwaway Messages database. It runs about 50 checks: speed, auto-fill, texts, the site check, the welcome page, and what happens when things go wrong.
+The end-to-end test loads the real extension, serves a fake Gmail over HTTPS and points the helper at a throwaway Messages database. It runs over 50 checks: speed, auto-fill, texts, the site check, the welcome page, and what happens when things go wrong.
 
 <br>
 

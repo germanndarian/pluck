@@ -1,4 +1,4 @@
-// Tests for the site check: Swoop may only type a code into the site that sent it.
+// Tests for the site check: Pluck may only type a code into the site that sent it.
 // Run: node --test dev/site.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

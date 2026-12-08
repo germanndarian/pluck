@@ -1,10 +1,12 @@
 {
-  "name": "swoop-dev",
+  "name": "pluck-dev",
   "private": true,
-  "description": "Tests and tooling for Swoop. The extension itself has no dependencies.",
+  "description": "Tests and tooling for Pluck. The extension itself has no dependencies.",
   "scripts": {
     "test": "node --test *.test.mjs",
     "e2e": "node e2e.mjs",
+    "store": "node store.mjs",
+    "store-images": "node make-store-images.mjs",
     "icons": "node make-icons.mjs",
     "hero": "node make-hero.mjs"
   },

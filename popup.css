@@ -12,6 +12,8 @@
 }
 
 * { box-sizing: border-box; }
+/* Buttons below start from "all: unset", which would undo the hidden attribute. */
+[hidden] { display: none !important; }
 
 html, body { margin: 0; }
 

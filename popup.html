@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Swoop</title>
+  <title>Pluck</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header>
-    <div class="brand"><img src="icons/32.png" alt="" width="18" height="18"><span>Swoop</span></div>
+    <div class="brand"><img src="icons/32.png" alt="" width="18" height="18"><span>Pluck</span></div>
     <div class="head-right">
       <span class="account" id="account"></span>
       <button class="icon-btn" data-action="welcome" title="Setup" aria-label="Setup">
@@ -66,8 +66,17 @@
     <section data-view="signedout">
       <div class="glyph warn" aria-hidden="true">!</div>
       <h1>Sign in to Gmail first</h1>
-      <p class="sub">Swoop reads the Gmail account you're signed into in Chrome.</p>
+      <p class="sub">Pluck reads the Gmail account you're signed into in Chrome.</p>
       <button class="primary" data-action="gmail">Open Gmail</button>
+    </section>
+
+    <section data-view="consent">
+      <div class="glyph" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.3-2.9 8-7 9.5-4.1-1.5-7-5.2-7-9.5V6l7-3z"/><path d="M9 12.2l2.1 2.1L15.2 10"/></svg>
+      </div>
+      <h1>One OK first</h1>
+      <p class="sub">Pluck needs your OK before it reads your email or texts. It takes one click.</p>
+      <button class="primary" data-action="welcome">Give the OK</button>
     </section>
 
     <section data-view="idle">

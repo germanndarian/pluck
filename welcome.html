@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Welcome to Swoop</title>
+  <title>Welcome to Pluck</title>
   <link rel="icon" href="icons/32.png">
   <link rel="stylesheet" href="welcome.css">
 </head>
@@ -10,7 +10,7 @@
 <main>
   <header class="hero">
     <img class="logo" src="icons/128.png" alt="" width="72" height="72">
-    <h1>Welcome to Swoop</h1>
+    <h1>Welcome to Pluck</h1>
     <p class="lead">A couple of quick checks and you're set. Each step ticks itself off the moment it's done.</p>
     <div class="pill" id="overall"><span class="dot"></span><span id="overall-text">Checking…</span></div>
   </header>
@@ -19,10 +19,10 @@
   <section class="step" id="step-pin" data-state="checking">
     <div class="badge"><span class="num">1</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <div class="body">
-      <h2>Pin Swoop to your toolbar</h2>
+      <h2>Pin Pluck to your toolbar</h2>
       <p class="status" id="pin-status">Checking…</p>
       <div class="todo">
-        <p>Click the <b>puzzle piece</b> at the top right of Chrome, then the <b>pin</b> next to Swoop.</p>
+        <p>Click the <b>puzzle piece</b> at the top right of Chrome, then the <b>pin</b> next to Pluck.</p>
         <div class="mock" aria-hidden="true">
           <div class="mock-bar">
             <span class="mock-url"></span>
@@ -31,7 +31,7 @@
             </span>
           </div>
           <div class="mock-menu">
-            <div class="mock-row"><img src="icons/32.png" alt="" width="16" height="16"><span>Swoop</span>
+            <div class="mock-row"><img src="icons/32.png" alt="" width="16" height="16"><span>Pluck</span>
               <span class="mock-pin hot"><svg viewBox="0 0 24 24"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg></span>
             </div>
           </div>
@@ -40,14 +40,34 @@
     </div>
   </section>
 
-  <!-- 2. Gmail -->
-  <section class="step" id="step-gmail" data-state="checking">
+  <!-- 2. Your OK: nothing is read before this -->
+  <section class="step" id="step-consent" data-state="checking">
     <div class="badge"><span class="num">2</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <div class="body">
+      <h2>Give Pluck your OK</h2>
+      <p class="status" id="consent-status">Checking…</p>
+      <div class="todo">
+        <p>To catch a code, Pluck needs to look at:</p>
+        <ul class="reads">
+          <li><b>Your Gmail.</b> The sender, subject and preview of new emails, and the email itself when the code is hidden inside.</li>
+          <li><b>Your texts,</b> if you set them up below. The newest incoming texts, from the Messages app on this Mac.</li>
+          <li><b>The page you're on.</b> Its text, to see where the code was sent and to find the code field.</li>
+        </ul>
+        <p>It only looks after you click Pluck, for at most 3 minutes, and only at messages from the last 2 minutes. Everything stays on this computer: there's no Pluck server and no analytics. <a href="https://github.com/germanndarian/pluck/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy policy</a></p>
+        <button class="primary" data-action="consent">Allow</button>
+      </div>
+      <button class="link done-only" data-action="revoke">Take back my OK</button>
+    </div>
+  </section>
+
+  <!-- 3. Gmail -->
+  <section class="step" id="step-gmail" data-state="checking">
+    <div class="badge"><span class="num">3</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <div class="body">
       <h2>Connect Gmail</h2>
       <p class="status" id="gmail-status">Checking…</p>
       <div class="todo">
-        <p>Swoop uses the Gmail account you're signed into in this Chrome. Sign in, then come back here.</p>
+        <p>Pluck uses the Gmail account you're signed into in this Chrome. Sign in, then come back here.</p>
         <button class="primary" data-action="gmail">Sign in to Gmail</button>
       </div>
       <label class="account">
@@ -59,9 +79,9 @@
     </div>
   </section>
 
-  <!-- 3. Texts (Mac only) -->
+  <!-- 4. Texts (Mac only) -->
   <section class="step optional" id="step-texts" data-state="checking" hidden>
-    <div class="badge"><span class="num">3</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <div class="badge"><span class="num">4</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <div class="body">
       <h2>Catch codes sent by text <span class="tag">Optional · Mac + iPhone</span></h2>
       <p class="status" id="texts-status">Checking…</p>
@@ -72,16 +92,16 @@
       </div>
 
       <div class="todo" data-when="no-access">
-        <p>macOS needs your OK before Swoop may read texts. It's a one-time step:</p>
+        <p>macOS needs your OK before Pluck may read texts. It's a one-time step:</p>
         <ol class="mini">
           <li><button class="primary small" data-action="fda">Open Full Disk Access</button></li>
           <li>Click the <b>+</b> button below the list (enter your password if asked).</li>
           <li>Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>, paste this, and press Return:
-            <div class="cmd"><code id="helper-path">~/Swoop/helper/swoop-messages</code><button class="copy" data-copy="helper-path">Copy</button></div>
+            <div class="cmd"><code id="helper-path">~/Pluck/helper/pluck-messages</code><button class="copy" data-copy="helper-path">Copy</button></div>
           </li>
-          <li>Click <b>Open</b>. <b>swoop-messages</b> shows up in the list, switched on.</li>
+          <li>Click <b>Open</b>. <b>pluck-messages</b> shows up in the list, switched on.</li>
         </ol>
-        <p class="hint">Only this small helper gets access, not Chrome. It only reads incoming texts while Swoop is watching.</p>
+        <p class="hint">Only this small helper gets access, not Chrome. It only reads incoming texts while Pluck is watching.</p>
       </div>
 
       <div class="todo" data-when="no-db">
@@ -93,9 +113,9 @@
     </div>
   </section>
 
-  <!-- 4. Try it -->
+  <!-- 5. Try it -->
   <section class="step try" id="step-try" data-state="todo">
-    <div class="badge"><span class="num" id="try-num">4</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <div class="badge"><span class="num">5</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <div class="body">
       <h2>Try it</h2>
       <p class="status">See what happens when a code comes in. This is only a demo; nothing is sent anywhere.</p>
@@ -106,7 +126,7 @@
         </div>
         <button class="primary" id="demo" data-action="demo">Send me a demo code</button>
       </div>
-      <p class="done-note" id="demo-done" hidden>That's it. Next time a site sends you a code, click Swoop <span id="shortcut-hint"></span>right after.</p>
+      <p class="done-note" id="demo-done" hidden>That's it. Next time a site sends you a code, click Pluck <span id="shortcut-hint"></span>right after.</p>
     </div>
   </section>
 
@@ -117,15 +137,15 @@
     </div>
     <div class="body">
       <h2>Safe by default <span class="tag">Built in</span></h2>
-      <p class="status">Swoop only types a code into the site that sent it. Somewhere else, like a fake copy of a login page, it only copies the code and warns you.</p>
+      <p class="status">Pluck only types a code into the site that sent it. Somewhere else, like a fake copy of a login page, it only copies the code and warns you.</p>
       <div id="trusted-wrap" hidden>
-        <p class="hint">Sites you told Swoop to trust anyway:</p>
+        <p class="hint">Sites you told Pluck to trust anyway:</p>
         <ul class="trusted" id="trusted"></ul>
       </div>
     </div>
   </section>
 
-  <footer>You can open this page again any time: Swoop popup → <b>Setup</b>.</footer>
+  <footer>You can open this page again any time: Pluck popup → <b>Setup</b>.</footer>
 </main>
 <script type="module" src="welcome.js"></script>
 </body>

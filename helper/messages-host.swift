@@ -1,4 +1,4 @@
-// Swoop's Messages helper. Chrome starts it while Swoop is watching (native messaging) and
+// Pluck's Messages helper. Chrome starts it while Pluck is watching (native messaging) and
 // stops it right after. It reads incoming texts from the Messages database on this Mac,
 // from a given moment on, and passes them to the extension. It only reads; it never sends,
 // changes or deletes anything.
@@ -12,7 +12,7 @@
 import Foundation
 import SQLite3
 
-let out = DispatchQueue(label: "swoop.out")
+let out = DispatchQueue(label: "pluck.out")
 
 func send(_ object: [String: Any]) {
   guard let json = try? JSONSerialization.data(withJSONObject: object) else { return }
@@ -78,7 +78,7 @@ final class Watcher {
       return
     }
     send(["type": "ready", "path": selfPath])
-    let t = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "swoop.poll"))
+    let t = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "pluck.poll"))
     t.schedule(deadline: .now() + .milliseconds(400), repeating: .milliseconds(400))
     t.setEventHandler { [weak self] in _ = self?.poll() }
     t.resume()
@@ -124,7 +124,7 @@ final class Watcher {
 }
 
 let home = FileManager.default.homeDirectoryForCurrentUser.path
-let dbPath = ProcessInfo.processInfo.environment["SWOOP_CHAT_DB"] ?? "\(home)/Library/Messages/chat.db"
+let dbPath = ProcessInfo.processInfo.environment["PLUCK_CHAT_DB"] ?? "\(home)/Library/Messages/chat.db"
 let watcher = Watcher(path: dbPath)
 
 while let message = receive() {

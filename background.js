@@ -28,8 +28,9 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === 'install') chrome.tabs.create({ url: 'welcome.html' });
 });
 
-chrome.commands.onCommand.addListener((command) => {
-  if (command === 'start-watching') start();
+chrome.commands.onCommand.addListener(async (command) => {
+  // Without your OK there's nothing to watch yet: open the welcome page instead.
+  if (command === 'start-watching' && !(await start())) chrome.tabs.create({ url: 'welcome.html' });
 });
 
 chrome.notifications.onClicked.addListener(async (id) => {
@@ -60,8 +61,15 @@ async function handle(msg, sender) {
   }
 }
 
+// Returns false (and reads nothing) when you haven't given your OK on the welcome page.
 async function start() {
-  const { account = 0, usedIds = [] } = await chrome.storage.local.get(['account', 'usedIds']);
+  const { account = 0, usedIds = [], consent } = await chrome.storage.local.get(['account', 'usedIds', 'consent']);
+  if (!consent) {
+    endRun();
+    await setState({ status: 'consent' });
+    await closeOffscreen();
+    return false;
+  }
   const prev = await getState();
   const runId = crypto.randomUUID();
   const startedAt = Date.now();
@@ -88,6 +96,7 @@ async function start() {
   await ensureOffscreen(); // also needed to copy a code from a text
   if (email) await startEmail(runId, account, usedIds, startedAt);
   else deadline = setTimeout(() => finish(runId, 'timeout'), Math.max(0, startedAt + WATCH_MS - Date.now()));
+  return true;
 }
 
 async function startEmail(runId, account, usedIds, startedAt) {
@@ -192,7 +201,7 @@ function startTexts(runId, startedAt, usedIds) {
   const used = new Set(usedIds);
   let port;
   try {
-    port = chrome.runtime.connectNative('com.swoop.messages');
+    port = chrome.runtime.connectNative('com.pluck.messages');
   } catch {
     return textsUnavailable(runId, 'missing');
   }
@@ -326,7 +335,7 @@ async function announce(hit, copied, caughtAt) {
 
   const site = hit.code && tab?.url ? checkSite(tab.url, hit, trusted) : null;
   let filled = null;
-  let held = null; // a code Swoop could have typed in but didn't, because the site didn't match
+  let held = null; // a code Pluck could have typed in but didn't, because the site didn't match
   if (tab?.id && hit.code && autofill && site && site.why !== 'no-page') {
     if (site.fill) filled = await inject(fillCode, [hit.code]);
     else if (await inject(fillCode, [hit.code, true])) held = { tabId: tab.id, code: hit.code, page: site.page, key: site.key };
@@ -365,21 +374,21 @@ async function announce(hit, copied, caughtAt) {
     title: hit.code ? `${hit.code}${copied ? ' copied' : ''}` : 'Code email arrived',
     message: hit.code
       ? `From ${hit.from}. Paste with ${payload.pasteKey}.`
-      : `From ${hit.from}. Swoop couldn't find the code in it; click to open the email.`,
+      : `From ${hit.from}. Pluck couldn't find the code in it; click to open the email.`,
     priority: 2,
   });
   return { filled, warn, held };
 }
 
 // "Fill in & trust", clicked on the card or in the popup: remember this site + sender pair,
-// then type the held code in. Only the card in that same tab (or Swoop's own popup) may ask,
+// then type the held code in. Only the card in that same tab (or Pluck's own popup) may ask,
 // and only while the tab is still on the same site.
 async function trustAndFill(sender) {
   const s = await getState();
   const held = s.held;
-  const fromSwoop = sender.url?.startsWith(chrome.runtime.getURL('')); // the popup
+  const fromPopup = sender.url?.startsWith(chrome.runtime.getURL('')); // the popup
   const fromCard = sender.tab?.id === held?.tabId && sender.frameId === 0; // the card on that page
-  if (!held || !(fromSwoop || fromCard)) return null;
+  if (!held || !(fromPopup || fromCard)) return null;
   const tab = await chrome.tabs.get(held.tabId).catch(() => null);
   let page = null;
   try {

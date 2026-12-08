@@ -3,7 +3,7 @@
 # Needs Xcode. Most people never run this: the installer downloads a ready-made copy.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-out="${1:-$here/build/swoop-messages}"
+out="${1:-$here/build/pluck-messages}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$(dirname "$out")"

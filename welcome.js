@@ -3,11 +3,17 @@ import { fetchFeed, feedUrl, SignedOutError } from './feed.js';
 import { fillCode } from './fill.js';
 import { showToast } from './toast.js';
 
-const INSTALL_CMD = 'curl -fsSL https://raw.githubusercontent.com/germanndarian/swoop/main/install.sh | bash';
+// Pluck loaded from its folder has this fixed ID. Pluck from the Chrome Web Store has another one,
+// and only needs the Messages helper from the installer, not the extension files.
+const DEV_ID = 'lhfcjmeiekjabacidebgfmmnbofoknah';
+const INSTALL_CMD =
+  'curl -fsSL https://raw.githubusercontent.com/germanndarian/pluck/main/install.sh | bash' +
+  (chrome.runtime.id === DEV_ID ? '' : ' -s -- --helper-only');
 
 const $ = (sel) => document.querySelector(sel);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const done = { pin: false, gmail: false };
+const done = { pin: false, consent: false, gmail: false };
+let consent = false; // nothing is read before you click Allow
 
 function setStep(sel, state, status) {
   const step = $(sel);
@@ -31,16 +37,44 @@ async function checkPin() {
   try {
     const { isOnToolbar } = await chrome.action.getUserSettings();
     done.pin = isOnToolbar;
-    setStep('#step-pin', isOnToolbar ? 'done' : 'todo', isOnToolbar ? 'Pinned. Swoop is in your toolbar.' : 'Not pinned yet.');
+    setStep('#step-pin', isOnToolbar ? 'done' : 'todo', isOnToolbar ? 'Pinned. Pluck is in your toolbar.' : 'Not pinned yet.');
   } catch {
     done.pin = true; // this Chrome can't tell us; don't hold anyone up over it
-    setStep('#step-pin', 'done', 'Swoop is installed.');
+    setStep('#step-pin', 'done', 'Pluck is installed.');
   }
 }
 
-// --- 2. Signed in to Gmail? ---
+// --- 2. Your OK ---
+function showConsent() {
+  done.consent = consent;
+  setStep('#step-consent', consent ? 'done' : 'todo', consent ? 'Done. Pluck may read your codes while it watches.' : 'Pluck needs your OK before it reads anything.');
+  if (!consent) {
+    done.gmail = false;
+    setStep('#step-gmail', 'waiting', 'Waiting for your OK above.');
+    if (!textsSkipped) setStep('#step-texts', 'waiting', 'Waiting for your OK above.');
+  }
+}
+
+async function setConsent(yes) {
+  consent = yes;
+  if (yes) await chrome.storage.local.set({ consent: { at: Date.now() } });
+  else {
+    await chrome.storage.local.remove('consent');
+    chrome.runtime.sendMessage({ to: 'background', type: 'stop' }).catch(() => {});
+  }
+  texts = 'checking';
+  showConsent();
+  if (yes) {
+    setStep('#step-gmail', 'checking', 'Checking…');
+    checkGmail();
+    if (!textsSkipped) checkTexts();
+  }
+}
+
+// --- 3. Signed in to Gmail? ---
 let account = 0;
 async function checkGmail() {
+  if (!consent) return;
   try {
     const feed = await fetchFeed(feedUrl(account), AbortSignal.timeout(8000));
     done.gmail = true;
@@ -52,7 +86,7 @@ async function checkGmail() {
   }
 }
 
-// --- 3. Text messages (Mac only, optional) ---
+// --- 4. Text messages (Mac only, optional) ---
 let texts = 'checking';
 let textsSkipped = false;
 
@@ -62,7 +96,7 @@ function askHelper() {
   return new Promise((resolve) => {
     let port;
     try {
-      port = chrome.runtime.connectNative('com.swoop.messages');
+      port = chrome.runtime.connectNative('com.pluck.messages');
     } catch {
       return resolve({ state: 'missing' });
     }
@@ -89,7 +123,7 @@ function askHelper() {
 }
 
 async function checkTexts() {
-  if (textsSkipped || texts === 'ready') return;
+  if (!consent || textsSkipped || texts === 'ready') return;
   const { state, path } = await askHelper();
   texts = state;
   if (path) $('#helper-path').textContent = path;
@@ -110,7 +144,8 @@ async function setTextsSkipped(skip) {
   await chrome.storage.local.set({ textsSkipped: skip });
   const step = $('#step-texts');
   step.querySelector('.skip').textContent = skip ? 'Set up text messages after all' : 'Skip, I only need email';
-  if (skip) setStep('#step-texts', 'skipped', 'Skipped. Swoop watches your email only.');
+  if (skip) setStep('#step-texts', 'skipped', 'Skipped. Pluck watches your email only.');
+  else if (!consent) setStep('#step-texts', 'waiting', 'Waiting for your OK above.');
   else {
     texts = 'checking';
     setStep('#step-texts', 'checking', 'Checking…');
@@ -118,7 +153,7 @@ async function setTextsSkipped(skip) {
   }
 }
 
-// --- 4. Try it ---
+// --- 5. Try it ---
 let pasteKey = '⌘V';
 async function demo() {
   const button = $('#demo');
@@ -133,7 +168,7 @@ async function demo() {
     await navigator.clipboard.writeText(code);
     copied = true;
   } catch {}
-  showToast({ code, from: 'Swoop demo', link: '', source: 'email', copied, filled, ageMs: 1000, pasteKey });
+  showToast({ code, from: 'Pluck demo', link: '', source: 'email', copied, filled, ageMs: 1000, pasteKey });
   button.disabled = false;
   button.textContent = 'Send another';
   $('#demo-done').hidden = false;
@@ -179,6 +214,8 @@ const actions = {
     location.href = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
   },
   'skip-texts': () => setTextsSkipped(!textsSkipped),
+  consent: () => setConsent(true),
+  revoke: () => setConsent(false),
   demo,
 };
 
@@ -211,10 +248,11 @@ $('#account-index').addEventListener('change', async (e) => {
 (async () => {
   const [{ os }, saved, commands] = await Promise.all([
     chrome.runtime.getPlatformInfo(),
-    chrome.storage.local.get(['account', 'textsSkipped']),
+    chrome.storage.local.get(['account', 'textsSkipped', 'consent']),
     chrome.commands.getAll(),
   ]);
   account = saved.account ?? 0;
+  consent = Boolean(saved.consent);
   $('#account-index').value = String(account);
   $('#install-cmd').textContent = INSTALL_CMD;
   pasteKey = os === 'mac' ? '⌘V' : 'Ctrl+V';
@@ -222,18 +260,26 @@ $('#account-index').addEventListener('change', async (e) => {
   if (shortcut) $('#shortcut-hint').textContent = `(or press ${shortcut}) `;
 
   showTrusted();
+  if (os === 'mac') $('#step-texts').hidden = false;
+  renumber();
+  showConsent();
   keepChecking(checkPin, () => (done.pin ? 10000 : 1500));
   keepChecking(checkGmail, () => (done.gmail ? 15000 : 3000));
 
   if (os === 'mac') {
-    $('#step-texts').hidden = false;
     if (saved.textsSkipped) await setTextsSkipped(true);
     keepChecking(checkTexts, () => 2500);
     if (location.hash === '#texts') {
       if (textsSkipped) await setTextsSkipped(false);
       $('#step-texts').scrollIntoView({ block: 'center' });
     }
-  } else {
-    $('#try-num').textContent = '3';
   }
 })();
+
+// Numbers the steps that are shown (texts only appear on a Mac).
+function renumber() {
+  let n = 1;
+  for (const step of document.querySelectorAll('.step:not(.safety)')) {
+    if (!step.hidden) step.querySelector('.num').textContent = n++;
+  }
+}

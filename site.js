@@ -1,6 +1,6 @@
-// The site check. Swoop only types a code into a page that belongs to whoever sent the code.
+// The site check. Pluck only types a code into a page that belongs to whoever sent the code.
 // A fake look-alike login page (say zi11ow-login.com) can make Zillow send you a real code,
-// but Swoop won't type that code into it. Anywhere else, the code is only copied and Swoop asks.
+// but Pluck won't type that code into it. Anywhere else, the code is only copied and Pluck asks.
 // Pure functions with no browser APIs, so the same file runs in the extension and in Node tests.
 
 // Endings under which anyone can get a name of their own: country endings like co.uk, and
@@ -90,7 +90,7 @@ export function boundSite(text, code) {
  * @param {string[]} trusted  "page site|sender" pairs you said yes to before
  * @returns {{fill: boolean, why: string, page: string|null, from: string|null, key: string|null}}
  *   why: 'same-site' | 'same-owner' | 'trusted' | 'other-site' | 'unknown' | 'public-page' | 'no-page'
- *   from: the site that sent the code, or null when Swoop can't tell (most texts)
+ *   from: the site that sent the code, or null when Pluck can't tell (most texts)
  *   key: what to remember when you say yes (null on public pages, which are never remembered)
  */
 export function checkSite(pageUrl, hit, trusted = []) {

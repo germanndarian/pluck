@@ -13,6 +13,8 @@
 }
 
 * { box-sizing: border-box; }
+/* Buttons below start from "all: unset", which would undo the hidden attribute. */
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
@@ -73,7 +75,8 @@ h2 { margin: 4px 0 2px; font-size: 17px; letter-spacing: -0.01em; display: flex;
 /* What to do: only shown while a step isn't done */
 .todo { margin-top: 14px; }
 .todo p { margin: 0 0 12px; color: var(--muted); }
-.step[data-state="done"] .todo, .step[data-state="checking"] .todo, .step[data-state="skipped"] .todo { display: none; }
+.step[data-state="done"] .todo, .step[data-state="checking"] .todo, .step[data-state="skipped"] .todo, .step[data-state="waiting"] .todo { display: none; }
+.step[data-state="waiting"] { opacity: 0.6; }
 .step[data-state="skipped"] { opacity: 0.6; }
 #step-texts .todo { display: none; }
 #step-texts[data-need="missing"] .todo[data-when="missing"],
@@ -158,6 +161,14 @@ select {
 }
 .demo-card input:focus { outline: 2px solid #34d399; outline-offset: 1px; border-color: transparent; }
 .done-note { margin: 16px 0 0; color: var(--mint); font-weight: 600; }
+
+/* Your OK */
+.reads { margin: 0 0 12px; padding-left: 20px; color: var(--muted); display: grid; gap: 6px; }
+.reads li::marker { color: var(--faint); }
+.todo a { color: var(--cyan); text-decoration: none; }
+.todo a:hover { text-decoration: underline; }
+.link.done-only { display: none; }
+.step[data-state="done"] .link.done-only { display: inline-block; }
 
 /* Site check */
 .badge.shield { color: var(--mint); background: rgba(52, 211, 153, 0.1); box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.28); }

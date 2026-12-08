@@ -33,7 +33,14 @@ jobs:
       - name: Installer
         run: |
           home="$(mktemp -d)"
-          HOME="$home" SWOOP_NO_OPEN=1 ./install.sh
-          test -f "$home/Swoop/manifest.json"
-          test -x "$home/Swoop/helper/swoop-messages"
-          test -f "$home/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.swoop.messages.json"
+          HOME="$home" PLUCK_NO_OPEN=1 ./install.sh
+          test -f "$home/Pluck/manifest.json"
+          test -x "$home/Pluck/helper/pluck-messages"
+          test -f "$home/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.pluck.messages.json"
+      - name: Installer, helper only (for Pluck from the Chrome Web Store)
+        run: |
+          home="$(mktemp -d)"
+          HOME="$home" PLUCK_NO_OPEN=1 ./install.sh --helper-only
+          test -x "$home/Pluck/helper/pluck-messages"
+          test ! -e "$home/Pluck/manifest.json"
+          node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$home/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.pluck.messages.json"

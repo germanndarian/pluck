@@ -15,7 +15,7 @@ import { browserPath } from './browser.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const shots = path.join(here, 'shots');
 fs.mkdirSync(shots, { recursive: true });
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'swoop-e2e-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pluck-e2e-'));
 
 // --- Test copy of the extension ---
 const ext = path.join(tmp, 'ext');
@@ -30,7 +30,7 @@ manifest.host_permissions.push('https://site.test/*');
 fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(manifest, null, 2));
 
 // --- Fake Messages: the real helper, pointed at a throwaway database ---
-const helperBin = path.join(tmp, 'swoop-messages');
+const helperBin = path.join(tmp, 'pluck-messages');
 const fakeTool = path.join(tmp, 'fake-messages');
 const chatDb = path.join(tmp, 'chat.db');
 execFileSync('swiftc', ['-O', '-suppress-warnings', path.join(root, 'helper', 'messages-host.swift'), '-o', helperBin]);
@@ -38,16 +38,16 @@ execFileSync('swiftc', ['-O', '-suppress-warnings', path.join(here, 'fake-messag
 execFileSync(fakeTool, [chatDb, 'init']);
 const text = (from, body) => execFileSync(fakeTool, [chatDb, 'add', from, body]);
 const wrapper = path.join(tmp, 'helper.sh');
-fs.writeFileSync(wrapper, `#!/bin/sh\nexport SWOOP_CHAT_DB="${chatDb}"\nexec "${helperBin}" "$@"\n`, { mode: 0o755 });
+fs.writeFileSync(wrapper, `#!/bin/sh\nexport PLUCK_CHAT_DB="${chatDb}"\nexec "${helperBin}" "$@"\n`, { mode: 0o755 });
 const lockedDir = path.join(tmp, 'locked');
 fs.mkdirSync(lockedDir, { mode: 0o000 }); // like ~/Library/Messages without Full Disk Access
 const lockedWrapper = path.join(tmp, 'helper-locked.sh');
-fs.writeFileSync(lockedWrapper, `#!/bin/sh\nexport SWOOP_CHAT_DB="${lockedDir}/chat.db"\nexec "${helperBin}" "$@"\n`, { mode: 0o755 });
+fs.writeFileSync(lockedWrapper, `#!/bin/sh\nexport PLUCK_CHAT_DB="${lockedDir}/chat.db"\nexec "${helperBin}" "$@"\n`, { mode: 0o755 });
 const hostDir = path.join(tmp, 'profile', 'NativeMessagingHosts'); // Chrome reads helpers from here too
-const hostFile = path.join(hostDir, 'com.swoop.messages.json');
+const hostFile = path.join(hostDir, 'com.pluck.messages.json');
 const extId = 'lhfcjmeiekjabacidebgfmmnbofoknah';
 const registerHelper = (helperPath = wrapper) => fs.writeFileSync(hostFile, JSON.stringify({
-  name: 'com.swoop.messages', description: 'test', path: helperPath, type: 'stdio', allowed_origins: [`chrome-extension://${extId}/`],
+  name: 'com.pluck.messages', description: 'test', path: helperPath, type: 'stdio', allowed_origins: [`chrome-extension://${extId}/`],
 }));
 fs.mkdirSync(hostDir, { recursive: true });
 registerHelper();
@@ -195,6 +195,26 @@ try {
   gmail.inbox.push(email('Old Service', 'Your verification code', 'Your verification code is 111111.', undefined, Date.now() - 10 * 60000));
   gmail.inbox.push(email('Mia', 'Lunch tomorrow?', 'Are you free at 12? Table for 2 at 12:30.', undefined, Date.now() - 30000));
 
+  // 0. Nothing is read before you give your OK on the welcome page.
+  const before = await context.newPage();
+  await before.setViewportSize({ width: 320, height: 330 });
+  await before.goto(`chrome-extension://${extId}/popup.html`);
+  await before.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'consent');
+  await before.screenshot({ path: path.join(shots, 'popup-consent.png') });
+  const okPage = await context.newPage();
+  await okPage.setViewportSize({ width: 900, height: 1000 });
+  await okPage.goto(`chrome-extension://${extId}/welcome.html`);
+  await okPage.waitForFunction(() => document.querySelector('#step-gmail').dataset.state === 'waiting');
+  await okPage.evaluate(() => document.querySelector('#step-consent').scrollIntoView({ block: 'center' }));
+  await okPage.screenshot({ path: path.join(shots, 'welcome-consent.png') });
+  check('no OK yet: the popup asks for it, and nothing is read', gmail.hits.length === 0, `${gmail.hits.length} Gmail requests`);
+  await okPage.click('[data-action="consent"]');
+  await okPage.waitForFunction(() => document.querySelector('#step-gmail').dataset.state === 'done', null, { timeout: 8000 });
+  check('after the OK, the welcome page connects to Gmail', gmail.hits.length > 0);
+  await okPage.close();
+  await before.close();
+  gmail.hits.length = 0; // the timing check below only looks at the watcher's own requests
+
   const site = await context.newPage();
   await site.goto('https://site.test/');
 
@@ -208,6 +228,7 @@ try {
   await popup.screenshot({ path: path.join(shots, 'popup-watching.png') });
   check('account email shown', (await popup.textContent('#account')) === 'test.user@example.com');
   check('old code email ignored', (await view(popup)) === 'watching');
+  check('popup: no setup link while texts work', !(await popup.isVisible('#setup-texts')));
 
   const feedHits = gmail.hits.filter((h) => h.url === '/mail/u/0/feed/atom');
   const gaps = feedHits.slice(1).map((h, i) => h.t - feedHits[i].t);
@@ -217,7 +238,7 @@ try {
   await site.bringToFront();
   const arrived = Date.now();
   gmail.updates.push(email('Acme', 'Your Acme verification code', 'Hi, your verification code is 482913. It expires in 10 minutes.', undefined, arrived));
-  await site.waitForFunction(() => document.getElementById('swoop-toast'), null, { timeout: 5000 });
+  await site.waitForFunction(() => document.getElementById('pluck-toast'), null, { timeout: 5000 });
   const latency = Date.now() - arrived;
   check('toast shown on the page', true);
   check('caught within ~1 second of arrival', latency < 1500, `${latency}ms`);
@@ -232,8 +253,9 @@ try {
   await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'found');
   check('popup shows the code', (await popup.textContent('#code')) === '482913');
   check('popup says it filled it in', (await popup.textContent('#copied-label')) === 'Filled in and copied');
+  check('popup: no site warning or "Fill in" button for a normal code', !(await popup.isVisible('#trust')) && !(await popup.isVisible('#site-warn')));
   await popup.screenshot({ path: path.join(shots, 'popup-found.png') });
-  await site.waitForFunction(() => !document.getElementById('swoop-toast'), null, { timeout: 9000 });
+  await site.waitForFunction(() => !document.getElementById('pluck-toast'), null, { timeout: 9000 });
   check('toast goes away by itself', true);
 
   // Starts a new run from the popup, opens a page, and delivers a code email.
@@ -245,7 +267,7 @@ try {
     await site.bringToFront();
     await sleep(1200);
     (gmail.updatesBroken ? gmail.inbox : gmail.updates).push(email(from, subject, preview, undefined, undefined, address));
-    await site.waitForFunction(() => document.getElementById('swoop-toast'), null, { timeout: 5000 });
+    await site.waitForFunction(() => document.getElementById('pluck-toast'), null, { timeout: 5000 });
     await popup.waitForFunction(() => ['found', 'nocode'].includes(document.querySelector('section.active')?.dataset.view));
   };
 
@@ -273,7 +295,7 @@ try {
   await popup.click('.switch');
 
   // 3. Zillow-style: the preview is only hidden filler text, the code is in the email itself.
-  //    Swoop must open the email in a background tab, read the code, fill it in and close the tab.
+  //    Pluck must open the email in a background tab, read the code, fill it in and close the tab.
   await popup.bringToFront();
   await popup.click('section.active [data-action="start"]');
   await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'watching');
@@ -286,7 +308,7 @@ try {
   gmail.updates.push(zillow);
   await popup.waitForFunction(() => document.getElementById('reading').textContent.includes('Opening Zillow'), null, { timeout: 4000 });
   await popup.screenshot({ path: path.join(shots, 'popup-reading.png') });
-  await site.waitForFunction(() => document.getElementById('swoop-toast'), null, { timeout: 15000 });
+  await site.waitForFunction(() => document.getElementById('pluck-toast'), null, { timeout: 15000 });
   const deepLatency = Date.now() - zillowArrived;
   const zField = await site.evaluate(() => document.querySelector('[name=otp]').value);
   const zClip = await site.evaluate(() => navigator.clipboard.readText());
@@ -295,7 +317,7 @@ try {
   await sleep(300);
   check('the Gmail tab it opened is closed again', !context.pages().some((p) => p.url().includes('message_id')));
 
-  // 4. A sign-in alert with no code inside: Swoop opens it, finds nothing, keeps watching,
+  // 4. A sign-in alert with no code inside: Pluck opens it, finds nothing, keeps watching,
   //    and still catches the real code that comes in after. The Updates feed now fails too,
   //    which must not break the inbox feed.
   gmail.updatesBroken = true;
@@ -312,7 +334,7 @@ try {
   check('then catches the real code', (await popup.textContent('#code')) === '314159');
 
   // Starts a run the way the popup does when it's opened over a page: that page is the active tab,
-  // so Swoop can read it to decide between email and texts.
+  // so Pluck can read it to decide between email and texts.
   const startOn = async (pagePath, waitUntilWatching = true) => {
     await site.goto(`https://site.test${pagePath}`);
     await site.bringToFront();
@@ -329,7 +351,7 @@ try {
   check('says why', (await popup.textContent('#reason')).includes('phone'));
   const textSent = Date.now();
   text('72975', 'Your Acme verification code is 246810. Don’t share it with anyone.\n\n@site.test #246810');
-  await site.waitForFunction(() => document.getElementById('swoop-toast'), null, { timeout: 5000 });
+  await site.waitForFunction(() => document.getElementById('pluck-toast'), null, { timeout: 5000 });
   const tField = await site.evaluate(() => document.querySelector('[name=otp]').value);
   const tClip = await site.evaluate(() => navigator.clipboard.readText());
   check('code from a text: filled in and copied', tField === '246810' && tClip === '246810', `field="${tField}", clipboard="${tClip}", ${Date.now() - textSent}ms`);
@@ -350,14 +372,14 @@ try {
   await startOn('/sms');
   await popup.waitForFunction(() => !document.getElementById('setup-texts').hidden, null, { timeout: 4000 });
   check('no helper -> watches email instead', (await title()) === 'Watching your inbox', await title());
-  check('no helper -> explains and offers setup', (await popup.textContent('#problem')).includes("aren't set up") && (await popup.textContent('#setup-texts')) === 'Set up text messages');
+  check('no helper -> explains and offers setup', (await popup.textContent('#problem')).includes("aren't set up") && (await popup.isVisible('#setup-texts')) && (await popup.textContent('#setup-texts')) === 'Set up text messages');
   await popup.screenshot({ path: path.join(shots, 'popup-texts-missing.png') });
   gmail.inbox.push(email('Acme', 'Your Acme login code', 'Your login code is 141421.'));
   await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'found', null, { timeout: 4000 });
   check('...and still catches the emailed code', (await popup.textContent('#code')) === '141421');
   registerHelper();
 
-  // 8. The site check. A code from another site is copied but not typed in, and Swoop says why.
+  // 8. The site check. A code from another site is copied but not typed in, and Pluck says why.
   await runOn('/', 'Other', 'Your verification code', 'Your verification code is 271828.', 'security@other.test');
   await sleep(300);
   const heldField = await site.evaluate(() => document.querySelector('[name=otp]').value);
@@ -384,11 +406,11 @@ try {
   // 9. A text that doesn't name its site: the card on the page asks, and a real click there fills it in.
   await startOn('/sms');
   text('72975', 'Your Acme verification code is 161616.');
-  await site.waitForFunction(() => document.getElementById('swoop-toast'), null, { timeout: 5000 });
+  await site.waitForFunction(() => document.getElementById('pluck-toast'), null, { timeout: 5000 });
   await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'found');
   check('site check: unnamed text is not typed in', (await site.evaluate(() => document.querySelector('[name=otp]').value)) === '');
   // A page script can't press the button for you.
-  await site.evaluate(() => document.getElementById('swoop-toast').click());
+  await site.evaluate(() => document.getElementById('pluck-toast').click());
   await sleep(900); // the button ignores clicks in the first moment after the card appears
   check('site check: the page itself cannot press the button', (await site.evaluate(() => document.querySelector('[name=otp]').value)) === '');
   await clickInCard(site, 'Fill in & trust');
@@ -415,7 +437,7 @@ try {
   check('welcome: texts ticked off', (await welcome.textContent('#texts-status')) === 'Texts connected.');
   check('welcome: pin step shows how', ['todo', 'done'].includes(await stepState('#step-pin')));
   await welcome.click('#demo');
-  await welcome.waitForFunction(() => document.getElementById('swoop-toast') && /^\d{6}$/.test(document.getElementById('demo-code').value), null, { timeout: 5000 });
+  await welcome.waitForFunction(() => document.getElementById('pluck-toast') && /^\d{6}$/.test(document.getElementById('demo-code').value), null, { timeout: 5000 });
   check('welcome: demo fills in a code and shows the card', true);
   // For the README picture only: a test browser has no toolbar to pin to, so pretend it's pinned.
   await welcome.evaluate(() => { chrome.action.getUserSettings = async () => ({ isOnToolbar: true }); });
@@ -435,7 +457,7 @@ try {
   // Helper there but no Full Disk Access: shows the steps and the exact path to paste.
   registerHelper(lockedWrapper);
   await welcome.waitForFunction(() => document.querySelector('#step-texts').dataset.need === 'no-access', null, { timeout: 8000 });
-  check('welcome: no access -> shows Full Disk Access steps with the helper path', (await welcome.textContent('#helper-path')).endsWith('swoop-messages'));
+  check('welcome: no access -> shows Full Disk Access steps with the helper path', (await welcome.textContent('#helper-path')).endsWith('pluck-messages'));
   await welcome.evaluate(() => document.querySelector('#step-texts').scrollIntoView({ block: 'center' }));
   await welcome.screenshot({ path: path.join(shots, 'welcome-fda.png') });
   registerHelper();
@@ -455,11 +477,23 @@ try {
   await popup.screenshot({ path: path.join(shots, 'popup-signedout.png') });
 
   check('Gmail requests went to the fake server', gmail.hits.length > 0, `${gmail.hits.length} requests`);
+
+  // 11. Taking the OK back: Pluck won't watch again until you allow it.
+  gmail.signedOut = false;
+  const again = await context.newPage();
+  await again.goto(`chrome-extension://${extId}/welcome.html`);
+  await again.waitForFunction(() => document.querySelector('#step-consent').dataset.state === 'done');
+  await again.click('[data-action="revoke"]');
+  await again.waitForFunction(() => document.querySelector('#step-gmail').dataset.state === 'waiting');
+  await startOn('/', false);
+  await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'consent', null, { timeout: 4000 });
+  check("OK taken back: Pluck won't start watching", true);
+  await again.close();
 } catch (e) {
   check('test run', false, e.message);
-  // What Swoop itself thought was going on, to make a failure easier to explain.
+  // What Pluck itself thought was going on, to make a failure easier to explain.
   const state = await popup?.evaluate(() => chrome.storage.session.get('state')).catch(() => null);
-  console.log('Swoop state at the failure:', JSON.stringify(state?.state ?? null, null, 2));
+  console.log('Pluck state at the failure:', JSON.stringify(state?.state ?? null, null, 2));
   console.log(e.stack?.split('\n').find((l) => l.includes('e2e.mjs')) ?? '');
 } finally {
   await context.close();

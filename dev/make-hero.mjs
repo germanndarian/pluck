@@ -1,5 +1,5 @@
 // Draws the animated picture at the top of the README (docs/hero.svg).
-// A code email lands, the swift swoops it into the login page, the "Filled in & copied" card appears.
+// A code email lands, the swift dives into the login page with it, the "Filled in & copied" card appears.
 // Plain SVG with SMIL animation, so it plays right inside GitHub's README. Run: node dev/make-hero.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,10 +39,10 @@ const boxes = [...CODE].map((digit, i) => {
     </text>`;
 }).join('');
 
-// The swoop: from the email notification, down and up into the code boxes.
+// The dive: from the email notification, down and up into the code boxes.
 const ARC = 'M 905 214 C 880 470, 600 520, 420 336';
 
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" role="img" aria-label="A verification code arrives by email and Swoop fills it into the login page">
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" role="img" aria-label="A verification code arrives by email and Pluck fills it into the login page">
   <defs>
     <radialGradient id="glow" cx="50%" cy="0%" r="75%">
       <stop offset="0" stop-color="#34d399" stop-opacity=".22"/>
@@ -83,7 +83,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" widt
     <text x="353" y="442" text-anchor="middle" font-family="${SANS}" font-size="16" font-weight="600" fill="#ffffff">Verify</text>
   </g>
 
-  <!-- The swoop trail -->
+  <!-- The dive trail -->
   <path d="${ARC}" pathLength="1" fill="none" stroke="url(#ink)" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 1" stroke-dashoffset="1" opacity="0">
     ${anim('stroke-dashoffset', [1, 1, 0, 0, 0], [0, 0.2, 0.42, 0.6, 1], 'calcMode="spline" keySplines="0 0 1 1;.45 0 .25 1;0 0 1 1;0 0 1 1"')}
     ${anim('opacity', [0, 0, 0.55, 0.55, 0, 0], [0, 0.2, 0.24, 0.42, 0.56, 1])}

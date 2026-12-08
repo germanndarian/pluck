@@ -27,7 +27,7 @@ function render() {
   const textsProblem =
     textsBroken && state.channel === 'sms'
       ? state.sms === 'no-access'
-        ? "Swoop's Messages helper needs Full Disk Access, so your email is watched instead."
+        ? "Pluck's Messages helper needs Full Disk Access, so your email is watched instead."
         : "Text messages aren't set up yet, so your email is watched instead."
       : null;
   const problem = state.problem ?? textsProblem;
@@ -61,7 +61,7 @@ function render() {
         ? `It came from ${w.from}, but this page is ${w.page}. Check the address before you paste.`
         : w.why === 'public-page'
           ? `Anyone can make a page on ${w.host}.`
-          : `Swoop can't tell if this ${hit.source === 'sms' ? 'text' : 'email'} is for ${w.page}.`;
+          : `Pluck can't tell if this ${hit.source === 'sms' ? 'text' : 'email'} is for ${w.page}.`;
     $('#site-warn').hidden = !why;
     $('#site-warn').textContent = why;
     $('#trust').hidden = !(held && w.canFill && state.held);
@@ -69,7 +69,7 @@ function render() {
     if (!state.copied) copy(); // the background copy failed; the popup has focus, so try here
   }
   if (state.status === 'nocode' && hit) {
-    $('#nocode-meta').textContent = `Swoop couldn't find the code in ${hit.from}'s email.`;
+    $('#nocode-meta').textContent = `Pluck couldn't find the code in ${hit.from}'s email.`;
   }
   tick();
 }
@@ -133,9 +133,9 @@ chrome.storage.session.onChanged.addListener((changes) => {
 });
 
 async function init() {
-  const [{ state: saved }, { account = 0, autofill = true }, commands] = await Promise.all([
+  const [{ state: saved }, { account = 0, autofill = true, consent }, commands] = await Promise.all([
     chrome.storage.session.get('state'),
-    chrome.storage.local.get(['account', 'autofill']),
+    chrome.storage.local.get(['account', 'autofill', 'consent']),
     chrome.commands.getAll(),
   ]);
   $('#account-index').value = String(account);
@@ -145,13 +145,17 @@ async function init() {
   $('#shortcut').textContent = shortcut ? `Tip: ${shortcut} starts this from any tab` : 'Set a keyboard shortcut';
 
   state = saved ?? { status: 'idle' };
+  setInterval(tick, 250);
+  if (!consent) {
+    // Nothing is read before you say OK on the welcome page.
+    state = { status: 'consent' };
+    return render();
+  }
   const stuck = state.status === 'watching' && Date.now() - state.startedAt > WATCH_MS + 15000;
   const recent = state.status === 'found' && Date.now() - (state.finishedAt ?? 0) < KEEP_RESULT_MS;
 
   if ((state.status === 'watching' && !stuck) || recent) render();
   else startWatching();
-
-  setInterval(tick, 250);
 }
 
 init();

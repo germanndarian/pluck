@@ -1,0 +1,62 @@
+# Pluck privacy policy
+
+*Last updated: December 8, 2026*
+
+Pluck is a browser extension that finds verification codes in your Gmail and your text messages, types them into the page you're on and copies them. This page says exactly what it reads, what it keeps, and where it goes.
+
+**The short version:** everything happens on your computer. Pluck has no server, no account, no analytics and no ads. Nothing Pluck reads is sent to its maker or to anyone else.
+
+## When Pluck reads anything
+
+Only after you've given your OK on Pluck's welcome page, and then only while it's watching. It watches when you click Pluck or press its shortcut, and stops after at most 3 minutes, or as soon as it has found a code. Only messages from the last 2 minutes count.
+
+## What Pluck reads
+
+| What | Why | Where it's read |
+|---|---|---|
+| **Your Gmail:** the sender, subject, short preview and time of new emails, and your Gmail address | To find the email with your code | Gmail's own unread-mail feed (`mail.google.com`), using the login already in your browser |
+| **One email's text**, when its preview hides the code | To read the code inside it | That email, opened for a moment in a background tab and closed again |
+| **Your texts:** the newest incoming text messages, their sender and time (Mac only, and only if you install the Messages helper) | To find the text with your code | The Messages database on your Mac, read by Pluck's small helper app |
+| **The page you're on:** its text and its form fields | To see whether the code went to your email or your phone, and to find the code field | The page itself |
+| **The code** | To type it in and copy it | Your clipboard and the page's code field |
+
+Pluck never sends, changes or deletes emails or texts, and never presses a page's submit button.
+
+## What Pluck keeps
+
+Everything below is stored by your browser on your computer:
+
+- **Your settings:** which Gmail account to watch, whether auto-fill is on, whether you skipped texts, and when you gave your OK.
+- **Message IDs** of the last 100 emails and texts Pluck has used or checked, so it doesn't pick up the same code twice. These are IDs only, not the messages.
+- **Sites you trusted** with "Fill in & trust", such as `live.com · codes from microsoft.com`. You can see and remove them on the welcome page.
+- **The last code found**, with its sender, subject and preview, so the popup can show it. Your browser deletes this when it closes.
+
+Removing Pluck from your browser deletes all of it.
+
+## What Pluck shares
+
+Nothing. Pluck doesn't sell, transfer or share any data, doesn't use it for advertising, and doesn't use it for anything except finding and filling in your codes. The only network requests Pluck makes go to `mail.google.com`, to read your own inbox with your own login.
+
+Pluck's use of the data it reads complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/), including the [Limited Use](https://developer.chrome.com/docs/webstore/program-policies/limited-use) requirements.
+
+## Permissions
+
+| Permission | What Pluck uses it for |
+|---|---|
+| Access to `mail.google.com` | Reading Gmail's unread-mail feed and opening an email whose preview hides the code |
+| `activeTab`, `scripting` | Reading the page you started Pluck on, filling in the code and showing its card there. Pluck only gets into a tab when you click it or press its shortcut there |
+| `offscreen` | Watching your inbox and copying the code in a hidden page while the popup is closed |
+| `clipboardWrite` | Copying the code |
+| `storage` | Keeping the settings and lists above |
+| `notifications` | Telling you about a code when Pluck can't show its card on the page |
+| `nativeMessaging` | Talking to the Messages helper on your Mac, if you installed it |
+
+## Taking your OK back
+
+Click **Take back my OK** on Pluck's welcome page (Pluck popup → ⚙). Pluck stops reading anything until you allow it again. To remove everything, remove Pluck from your browser. If you installed the Messages helper, see [How do I uninstall?](README.md#questions).
+
+## Questions
+
+Open an issue at [github.com/germanndarian/pluck/issues](https://github.com/germanndarian/pluck/issues). Every line of Pluck is in that repository if you'd like to check any of this yourself.
+
+If this policy changes, the new version will be published here with a new date.
