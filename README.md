@@ -11,7 +11,7 @@ The moment it lands, Pluck types the code into the page and copies it for you.
 
 <br>
 
-<a href="#install"><img src="https://img.shields.io/badge/Install-1_minute-34d399?style=for-the-badge&labelColor=0b0b0e" alt="Install in 1 minute"></a>
+<a href="https://chromewebstore.google.com/detail/jaeekghajdblpjgfnhdadpnacinacckc"><img src="https://img.shields.io/badge/Add_to_Chrome-free-34d399?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=0b0b0e" alt="Add to Chrome, free"></a>
 <img src="https://img.shields.io/badge/Chrome_·_Brave_·_Edge_·_Arc-extension-22d3ee?style=for-the-badge&labelColor=0b0b0e" alt="Chrome, Brave, Edge and Arc">
 <img src="https://img.shields.io/badge/Data-stays_on_your_computer-a1a1aa?style=for-the-badge&labelColor=0b0b0e" alt="Your data stays on your computer">
 
@@ -72,32 +72,50 @@ You know it. The site says *"we sent you a code"*. You switch to Gmail and wait.
 
 ## Install
 
-### On a Mac (one minute)
+<div align="center">
+  <a href="https://chromewebstore.google.com/detail/jaeekghajdblpjgfnhdadpnacinacckc"><img src="https://img.shields.io/badge/Add_to_Chrome-free-34d399?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=0b0b0e" height="40" alt="Add to Chrome, free"></a>
+</div>
 
-**1.** Open **Terminal**: press <kbd>⌘</kbd> <kbd>Space</kbd>, type `Terminal`, press <kbd>Return</kbd>. Paste this and press <kbd>Return</kbd>:
+<br>
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/germanndarian/pluck/main/install.sh | bash
-```
+**1.** Add Pluck from the [Chrome Web Store](https://chromewebstore.google.com/detail/jaeekghajdblpjgfnhdadpnacinacckc). It's free, and it works in Brave, Edge and Arc too.
 
-**2.** Chrome opens its extensions page. Switch on **Developer mode** (top right), then click **Load unpacked**. Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>, <kbd>⌘</kbd> <kbd>V</kbd>, <kbd>Return</kbd>, and click **Select**. The folder's location is already copied for you.
-
-**3.** Pluck opens its welcome page and walks you through the rest: pin it, give it your OK, and check that Gmail is connected. Every step **ticks itself off** the moment it's done, so you always know where you are.
+**2.** Pluck opens its welcome page and walks you through the rest: pin it, give it your OK, and check that Gmail is connected. Every step **ticks itself off** the moment it's done, so you always know where you are.
 
 <div align="center">
   <img src="docs/welcome.png" width="680" alt="Pluck's welcome page with every step ticked off">
 </div>
 
+### Texts too, on a Mac
+
+To catch codes sent by text, add Pluck's small Messages helper. Open **Terminal**: press <kbd>⌘</kbd> <kbd>Space</kbd>, type `Terminal`, press <kbd>Return</kbd>. Paste this and press <kbd>Return</kbd>:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/germanndarian/pluck/main/install.sh | bash -s -- --helper-only
+```
+
+The welcome page then shows the one-time macOS OK it needs (Full Disk Access, for the helper only, not Chrome) and ticks it off.
+
 <details>
-<summary><b>Windows, Linux, or rather not use Terminal?</b></summary>
+<summary><b>Install from the source instead</b></summary>
 <br>
+
+**On a Mac:** paste this into Terminal. It installs Pluck and the Messages helper in one go:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/germanndarian/pluck/main/install.sh | bash
+```
+
+Chrome then opens its extensions page. Switch on **Developer mode** (top right), then click **Load unpacked**. Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>, <kbd>⌘</kbd> <kbd>V</kbd>, <kbd>Return</kbd>, and click **Select**. The folder's location is already copied for you.
+
+**On Windows or Linux, or without Terminal:**
 
 1. Download **Pluck.zip** from the [latest release](https://github.com/germanndarian/pluck/releases/latest) and unzip it. The green **Code → Download ZIP** button on this page works too.
 2. In Chrome, open `chrome://extensions` and switch on **Developer mode** (top right).
 3. Click **Load unpacked** and pick the unzipped folder.
 4. Follow the welcome page.
 
-Email codes work everywhere. Codes sent by text need a Mac. The welcome page shows how to add texts later.
+Email codes work everywhere. Codes sent by text need a Mac.
 </details>
 
 <br>
@@ -177,7 +195,7 @@ The [privacy policy](PRIVACY.md) lists exactly what Pluck reads, what it keeps, 
 <details>
 <summary><b>Why does Chrome need "Developer mode"?</b></summary>
 <br>
-Pluck isn't in the Chrome Web Store, so Chrome loads it straight from the folder on your computer. Developer mode is the switch that allows that. It doesn't change anything else about Chrome.
+Only if you install from the source. Chrome then loads Pluck straight from the folder on your computer, and Developer mode is the switch that allows that. It doesn't change anything else about Chrome. Pluck from the Chrome Web Store doesn't need it.
 </details>
 
 <details>
@@ -207,13 +225,13 @@ That's the site check. The code came from a different address than the page you'
 <details>
 <summary><b>Does it work in Brave, Edge, Arc or Vivaldi?</b></summary>
 <br>
-Yes. They're all built on Chrome. Load Pluck the same way, on their extensions page. The Mac installer also connects the Messages helper to them.
+Yes. They're all built on Chrome, and they install Pluck from the Chrome Web Store too. The Mac installer also connects the Messages helper to them.
 </details>
 
 <details>
 <summary><b>How do I update?</b></summary>
 <br>
-Run the install command again. Then open <code>chrome://extensions</code> and click the ↻ arrow on Pluck.
+From the Chrome Web Store, Pluck updates itself. Installed from the source? Run the install command again, then open <code>chrome://extensions</code> and click the ↻ arrow on Pluck.
 </details>
 
 <details>
