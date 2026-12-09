@@ -1,6 +1,6 @@
 # Pluck privacy policy
 
-*Last updated: December 8, 2026*
+*Last updated: December 8, 2026* · Also at [dariangermann.com/pluck/privacy](https://dariangermann.com/pluck/privacy/)
 
 Pluck is a browser extension that finds verification codes in your Gmail and your text messages, types them into the page you're on and copies them. This page says exactly what it reads, what it keeps, and where it goes.
 

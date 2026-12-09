@@ -14,6 +14,7 @@ The moment it lands, Pluck types the code into the page and copies it for you.
 <a href="https://chromewebstore.google.com/detail/jaeekghajdblpjgfnhdadpnacinacckc"><img src="https://img.shields.io/badge/Add_to_Chrome-free-34d399?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=0b0b0e" alt="Add to Chrome, free"></a>
 <img src="https://img.shields.io/badge/Chrome_·_Brave_·_Edge_·_Arc-extension-22d3ee?style=for-the-badge&labelColor=0b0b0e" alt="Chrome, Brave, Edge and Arc">
 <img src="https://img.shields.io/badge/Data-stays_on_your_computer-a1a1aa?style=for-the-badge&labelColor=0b0b0e" alt="Your data stays on your computer">
+<a href="https://dariangermann.com/pluck/"><img src="https://img.shields.io/badge/Website-dariangermann.com%2Fpluck-f5f5f3?style=for-the-badge&labelColor=0b0b0e" alt="Website: dariangermann.com/pluck"></a>
 
 <br><br>
 
@@ -186,7 +187,7 @@ You can see and remove the sites you trusted on the welcome page (Pluck popup �
 | **Checked downloads** | The Mac installer only installs the Messages helper if it matches the checksum written into the installer. Anything else stops it before it changes your Mac. |
 | **Every line is readable** | It's a few hundred lines of plain JavaScript and one small Swift file. Start with [`background.js`](background.js), and [`site.js`](site.js) for the site check. |
 
-The [privacy policy](PRIVACY.md) lists exactly what Pluck reads, what it keeps, and why it needs each permission.
+The privacy policy ([on the website](https://dariangermann.com/pluck/privacy/), or [PRIVACY.md](PRIVACY.md) here) lists exactly what Pluck reads, what it keeps, and why it needs each permission.
 
 <br>
 
