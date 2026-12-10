@@ -5,9 +5,12 @@ import { showToast } from './toast.js';
 
 // Pluck loaded from its folder has this fixed ID. Pluck from the Chrome Web Store has another one,
 // and only needs the Messages helper from the installer, not the extension files.
+// The command runs install.sh from one fixed commit, the same one dariangermann.com/pluck shows, so a
+// change on main can't change what this command does. Move both to the new commit with each release.
 const DEV_ID = 'lhfcjmeiekjabacidebgfmmnbofoknah';
+const INSTALL_COMMIT = '6a82b8c11ec1cd1f998d0a3daa2edbabb042ed49';
 const INSTALL_CMD =
-  'curl -fsSL https://raw.githubusercontent.com/germanndarian/pluck/main/install.sh | bash' +
+  `curl -fsSL https://raw.githubusercontent.com/germanndarian/pluck/${INSTALL_COMMIT}/install.sh | bash` +
   (chrome.runtime.id === DEV_ID ? '' : ' -s -- --helper-only');
 
 const $ = (sel) => document.querySelector(sel);
