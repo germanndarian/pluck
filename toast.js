@@ -18,12 +18,12 @@ export function showToast(p) {
     .card {
       position: relative; display: flex; gap: 14px; align-items: flex-start;
       width: 312px; box-sizing: border-box; padding: 16px 40px 18px 16px;
-      border-radius: 16px; overflow: hidden;
-      background: rgba(17, 17, 21, 0.88);
+      border-radius: 18px; overflow: hidden;
+      background: rgba(15, 23, 26, 0.94);
       -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 48px -12px rgba(0, 0, 0, 0.45), 0 8px 16px -8px rgba(0, 0, 0, 0.35);
-      color: #f4f4f5; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      border: 1px solid rgba(190, 226, 216, 0.14);
+      box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.45), 0 8px 16px -8px rgba(0, 0, 0, 0.35);
+      color: #e9f1ef; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       -webkit-font-smoothing: antialiased; text-align: left;
       animation: in 480ms cubic-bezier(0.32, 0.72, 0, 1) both;
     }
@@ -31,55 +31,55 @@ export function showToast(p) {
     @keyframes in { from { opacity: 0; transform: translateY(18px) scale(0.96); } }
     @keyframes out { to { opacity: 0; transform: translateY(8px) scale(0.98); } }
 
-    .icon { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; }
-    .icon.ok { color: #34d399; background: rgba(52, 211, 153, 0.13); box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.28); }
-    .icon.warn { color: #fbbf24; background: rgba(251, 191, 36, 0.13); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.28); }
+    .icon { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; }
+    .icon.ok { color: #0e2019; background: #93d3bd; }
+    .icon.warn { color: #241703; background: #f3bd5b; }
     .icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
     .icon.ok path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw 420ms 160ms cubic-bezier(0.65, 0, 0.35, 1) forwards; }
     @keyframes draw { to { stroke-dashoffset: 0; } }
 
     .body { flex: 1; min-width: 0; }
-    .title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: #a1a1aa; }
+    .title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: #9db0ae; }
     kbd {
-      font: 600 11px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: #d4d4d8;
-      padding: 3px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1);
+      font: 600 11px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: #e9f1ef;
+      padding: 3px 6px; border-radius: 6px; background: rgba(190, 226, 216, 0.14);
     }
     .code {
-      all: unset; display: block; margin: 3px 0 4px; cursor: pointer; color: #fafafa;
+      all: unset; display: block; margin: 3px 0 4px; cursor: pointer; color: #e9f1ef;
       font: 600 27px/1.15 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.14em;
       transition: opacity 150ms;
     }
     .code:hover { opacity: 0.8; }
-    .note { margin: 3px 0 4px; color: #e4e4e7; }
-    .why { margin: 2px 0 8px; color: #d4d4d8; font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
-    .why b { color: #fbbf24; font-weight: 600; }
+    .note { margin: 3px 0 4px; color: #e9f1ef; }
+    .why { margin: 2px 0 9px; color: #c6d4d1; font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+    .why b { color: #f3bd5b; font-weight: 600; }
     .act {
-      all: unset; box-sizing: border-box; display: block; max-width: 100%; margin: 0 0 8px; padding: 6px 11px; border-radius: 9px;
-      cursor: pointer; font-size: 12.5px; font-weight: 600; color: #1c1405; background: #fbbf24;
+      all: unset; box-sizing: border-box; display: block; max-width: 100%; margin: 0 0 9px; padding: 7px 14px; border-radius: 999px;
+      cursor: pointer; font-size: 12.5px; font-weight: 600; color: #241703; background: #f3bd5b;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: filter 150ms, transform 120ms;
     }
     .act:hover { filter: brightness(1.08); }
     .act:active { transform: scale(0.97); }
-    .act:focus-visible { outline: 2px solid #fde68a; outline-offset: 2px; }
+    .act:focus-visible { outline: 2px solid #e9f1ef; outline-offset: 2px; }
     .act[disabled] { opacity: 0.6; cursor: default; }
-    .meta { font-size: 12px; color: #71717a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .meta a { color: #fbbf24; font-weight: 600; text-decoration: none; }
+    .meta { font-size: 12px; color: #82959a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meta a { color: #f3bd5b; font-weight: 600; text-decoration: none; }
     .meta a:hover { text-decoration: underline; }
 
     .close {
       all: unset; position: absolute; top: 10px; right: 10px; width: 24px; height: 24px; border-radius: 7px;
-      display: grid; place-items: center; color: #71717a; cursor: pointer; opacity: 0; transition: opacity 150ms, background 150ms, color 150ms;
+      display: grid; place-items: center; color: #82959a; cursor: pointer; opacity: 0; transition: opacity 150ms, background 150ms, color 150ms;
     }
     .card:hover .close, .close:focus-visible { opacity: 1; }
-    .close:hover { background: rgba(255, 255, 255, 0.08); color: #e4e4e7; }
+    .close:hover { background: rgba(190, 226, 216, 0.14); color: #e9f1ef; }
     .close svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
     .bar {
       position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; transform-origin: left;
-      background: linear-gradient(90deg, #34d399, #22d3ee); opacity: 0.9;
+      background: #93d3bd;
       animation: shrink var(--life) linear forwards;
     }
-    .bar.warn { background: linear-gradient(90deg, #fbbf24, #f97316); }
+    .bar.warn { background: #f3bd5b; }
     .card:hover .bar { animation-play-state: paused; }
     @keyframes shrink { to { transform: scaleX(0); } }
 

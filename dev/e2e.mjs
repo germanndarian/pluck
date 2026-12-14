@@ -436,12 +436,14 @@ try {
   await welcome.waitForFunction(() => document.querySelector('#step-texts').dataset.state === 'done', null, { timeout: 8000 });
   check('welcome: texts ticked off', (await welcome.textContent('#texts-status')) === 'Texts connected.');
   check('welcome: pin step shows how', ['todo', 'done'].includes(await stepState('#step-pin')));
+  check('welcome: no Done button while a step is open', await welcome.isHidden('#finish'));
   await welcome.click('#demo');
   await welcome.waitForFunction(() => document.getElementById('pluck-toast') && /^\d{6}$/.test(document.getElementById('demo-code').value), null, { timeout: 5000 });
   check('welcome: demo fills in a code and shows the card', true);
   // For the README picture only: a test browser has no toolbar to pin to, so pretend it's pinned.
   await welcome.evaluate(() => { chrome.action.getUserSettings = async () => ({ isOnToolbar: true }); });
   await welcome.waitForFunction(() => document.getElementById('overall').classList.contains('done'), null, { timeout: 5000 });
+  check('welcome: Done button once every step is ticked off', await welcome.isVisible('#finish [data-action=finish]'));
   const listed = await welcome.$$eval('#trusted li', (lis) => lis.map((li) => li.textContent));
   check('welcome: lists the sites you trusted', listed.length === 2 && listed.some((t) => t.includes('codes sent by text')), listed.join(' / '));
   // The README picture shows a fresh install, which hasn't trusted any sites yet.
@@ -478,8 +480,73 @@ try {
 
   check('Gmail requests went to the fake server', gmail.hits.length > 0, `${gmail.hits.length} requests`);
 
-  // 11. Taking the OK back: Pluck won't watch again until you allow it.
+  // 11. "Check it's me": switched on from the welcome page, with a stand-in for Touch ID.
   gmail.signedOut = false;
+  gmail.updatesBroken = false;
+  const fingerprint = async (tab, keys = []) => {
+    const cdp = await context.newCDPSession(tab);
+    await cdp.send('WebAuthn.enable');
+    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+      options: { protocol: 'ctap2', transport: 'internal', hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+    });
+    for (const credential of keys) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential });
+    return {
+      matches: (yes) => cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: yes }),
+      keys: async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials,
+    };
+  };
+  const setup = await context.newPage();
+  await setup.goto(`chrome-extension://${extId}/welcome.html`);
+  const sensor = await fingerprint(setup);
+  await setup.reload();
+  await setup.waitForFunction(() => !document.getElementById('lock-switch').disabled, null, { timeout: 4000 });
+  check('lock: off until you switch it on', (await setup.evaluate(() => document.getElementById('lock-switch').ariaChecked)) === 'false');
+  await setup.click('#lock-switch');
+  await setup.waitForFunction(() => document.getElementById('step-lock').dataset.state === 'done', null, { timeout: 4000 });
+  check('lock: switches on after a fingerprint', true);
+
+  const lockPage = () => context.pages().find((p) => p.url().endsWith('/lock.html'));
+  const until = async (test, ms = 4000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await test()) return true;
+    return false;
+  };
+  await startOn('/');
+  check('lock: a fresh check lets you straight in', !lockPage());
+  await popup.evaluate(() => chrome.runtime.sendMessage({ to: 'background', type: 'stop' }));
+
+  await popup.evaluate(() => chrome.storage.session.set({ unlockedAt: Date.now() - 31 * 60 * 1000 }));
+  gmail.hits.length = 0;
+  await startOn('/', false);
+  check('lock: asks again after 30 minutes', await until(() => lockPage()));
+  const asking = lockPage();
+  const finger = await fingerprint(asking, await sensor.keys());
+  await finger.matches(false);
+  await asking.reload();
+  await asking.waitForFunction(() => !document.getElementById('lock-again').hidden, null, { timeout: 8000 });
+  await asking.screenshot({ path: path.join(shots, 'lock.png') });
+  await popup.evaluate(() => chrome.runtime.sendMessage({ to: 'background', type: 'unlocked' }));
+  check('lock: the wrong finger gets nowhere, and nothing is read', (await view(popup)) === 'locked' && gmail.hits.length === 0, `${gmail.hits.length} Gmail requests`);
+  await finger.matches(true);
+  await asking.click('#lock-again');
+  await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'watching', null, { timeout: 5000 });
+  check('lock: the right one starts watching and closes the window', await until(() => !lockPage()));
+  await sleep(1200);
+  gmail.updates.push(email('Acme', 'Your Acme verification code', 'Your verification code is 606060.'));
+  await site.waitForFunction(() => document.querySelector('[name=otp]').value === '606060', null, { timeout: 5000 });
+  check('lock: the code goes into the page you started from', true);
+
+  await setup.bringToFront();
+  await sensor.matches(false);
+  await setup.click('#lock-switch');
+  await setup.waitForFunction(() => document.getElementById('lock-status').textContent.includes('still on'), null, { timeout: 8000 });
+  check("lock: can't be switched off without the check", (await popup.evaluate(() => chrome.storage.local.get('lock'))).lock?.id);
+  await sensor.matches(true);
+  await setup.click('#lock-switch');
+  await setup.waitForFunction(() => document.getElementById('step-lock').dataset.state === 'off', null, { timeout: 4000 });
+  check('lock: switches off with it', true);
+  await setup.close();
+
+  // 12. Taking the OK back: Pluck won't watch again until you allow it.
   const again = await context.newPage();
   await again.goto(`chrome-extension://${extId}/welcome.html`);
   await again.waitForFunction(() => document.querySelector('#step-consent').dataset.state === 'done');

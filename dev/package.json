@@ -7,6 +7,7 @@
     "e2e": "node e2e.mjs",
     "store": "node store.mjs",
     "store-images": "node make-store-images.mjs",
+    "site-images": "node make-site-images.mjs",
     "icons": "node make-icons.mjs",
     "hero": "node make-hero.mjs"
   },

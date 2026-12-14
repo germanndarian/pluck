@@ -16,7 +16,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
 const stage = path.join(dist, 'pluck');
 const problems = [];
-const STORE_NAME = 'Pluck: Verification Code Autofill';
+const STORE_NAME = 'Pluck - Verification Code Autofill';
 
 fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(stage, { recursive: true });

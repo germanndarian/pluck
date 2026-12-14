@@ -1,6 +1,7 @@
 // The welcome page: checks each setup step live and ticks it off by itself.
-import { fetchFeed, feedUrl, SignedOutError } from './feed.js';
+import { fetchAccount, feedUrl, SignedOutError } from './feed.js';
 import { fillCode } from './fill.js';
+import { canCheck, checkName, isOn, turnOff, turnOn } from './lock.js';
 import { showToast } from './toast.js';
 
 // Pluck loaded from its folder has this fixed ID. Pluck from the Chrome Web Store has another one,
@@ -25,6 +26,25 @@ function setStep(sel, state, status) {
   const left = Object.values(done).filter((ok) => !ok).length;
   $('#overall').classList.toggle('done', left === 0);
   $('#overall-text').textContent = left === 0 ? "You're all set" : `${left} step${left > 1 ? 's' : ''} left`;
+  showFinish();
+}
+
+// The end of the page: once every step is ticked off, with texts skipped or not there at all counting too,
+// a Done button appears that goes to Pluck's website.
+const WEBSITE = 'https://dariangermann.com/pluck/';
+function showFinish() {
+  const textsStep = $('#step-texts');
+  const finished =
+    Object.values(done).every(Boolean) &&
+    (textsStep.hidden || ['done', 'skipped'].includes(textsStep.dataset.state)) &&
+    $('#step-try').dataset.state === 'done';
+  const finish = $('#finish');
+  if (finish.hidden !== finished) return; // already right
+  finish.hidden = !finished;
+  if (!finished) return;
+  // Let the last tick be seen first, then bring the button into view.
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setTimeout(() => finish.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' }), 900);
 }
 
 // Runs a check now and then again and again; `next` says how long to wait (ms) after each run.
@@ -79,9 +99,9 @@ let account = 0;
 async function checkGmail() {
   if (!consent) return;
   try {
-    const feed = await fetchFeed(feedUrl(account), AbortSignal.timeout(8000));
+    const address = await fetchAccount(feedUrl(account), AbortSignal.timeout(8000));
     done.gmail = true;
-    setStep('#step-gmail', 'done', `Connected to ${feed.account ?? 'Gmail'}.`);
+    setStep('#step-gmail', 'done', `Connected to ${address ?? 'Gmail'}.`);
   } catch (e) {
     done.gmail = false;
     if (e instanceof SignedOutError) setStep('#step-gmail', 'todo', "You're not signed in to Gmail in this Chrome yet.");
@@ -176,6 +196,36 @@ async function demo() {
   button.textContent = 'Send another';
   $('#demo-done').hidden = false;
   $('#step-try').dataset.state = 'done';
+  showFinish();
+}
+
+// --- Check it's me: asks for Touch ID (or Windows Hello) before Pluck starts. Off until you switch it on. ---
+async function showLock(problem) {
+  const [on, possible, name] = await Promise.all([isOn(), canCheck(), checkName()]);
+  $('#step-lock').dataset.state = on ? 'done' : 'off';
+  $('#lock-switch').setAttribute('aria-checked', String(on));
+  $('#lock-switch').disabled = !on && !possible;
+  $('#lock-status').textContent =
+    problem ??
+    (on
+      ? `On. Pluck asks for ${name} when you use it, at most once every 30 minutes.`
+      : possible
+        ? `Let Pluck ask for ${name} when you use it, at most once every 30 minutes.`
+        : `This browser can't use ${name} on this computer.`);
+}
+
+async function switchLock() {
+  const on = await isOn();
+  const name = await checkName();
+  $('#lock-switch').disabled = true;
+  $('#lock-status').textContent = `Waiting for ${name}…`;
+  let problem;
+  try {
+    await (on ? turnOff() : turnOn());
+  } catch {
+    problem = `That didn't go through, so it's still ${on ? 'on' : 'off'}. Click the switch to try again.`;
+  }
+  await showLock(problem);
 }
 
 // --- Site check: the sites you said yes to anyway, and a way to take that back ---
@@ -219,6 +269,10 @@ const actions = {
   'skip-texts': () => setTextsSkipped(!textsSkipped),
   consent: () => setConsent(true),
   revoke: () => setConsent(false),
+  finish: () => {
+    location.href = WEBSITE;
+  },
+  lock: switchLock,
   demo,
 };
 
@@ -263,11 +317,14 @@ $('#account-index').addEventListener('change', async (e) => {
   if (shortcut) $('#shortcut-hint').textContent = `(or press ${shortcut}) `;
 
   showTrusted();
+  showLock();
   if (os === 'mac') $('#step-texts').hidden = false;
   renumber();
   showConsent();
   keepChecking(checkPin, () => (done.pin ? 10000 : 1500));
-  keepChecking(checkGmail, () => (done.gmail ? 15000 : 3000));
+  // Once Gmail is connected there's nothing left to ask it, until you come back to this page.
+  keepChecking(async () => done.gmail || checkGmail(), () => 3000);
+  document.addEventListener('visibilitychange', () => document.hidden || checkGmail());
 
   if (os === 'mac') {
     if (saved.textsSkipped) await setTextsSkipped(true);
@@ -282,7 +339,7 @@ $('#account-index').addEventListener('change', async (e) => {
 // Numbers the steps that are shown (texts only appear on a Mac).
 function renumber() {
   let n = 1;
-  for (const step of document.querySelectorAll('.step:not(.safety)')) {
+  for (const step of document.querySelectorAll('.step:not(.extra)')) {
     if (!step.hidden) step.querySelector('.num').textContent = n++;
   }
 }

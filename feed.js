@@ -6,7 +6,7 @@ export class SignedOutError extends Error {}
 export const feedUrl = (account, label = '') =>
   `https://mail.google.com/mail/u/${account}/feed/atom${label}`;
 
-export async function fetchFeed(url, signal) {
+async function load(url, signal) {
   const res = await fetch(url, { credentials: 'include', cache: 'no-store', signal });
   if (res.status === 401 || res.status === 403) throw new SignedOutError('Not signed in to Gmail');
   if (!res.ok) throw new Error(`Gmail answered ${res.status}`);
@@ -15,17 +15,19 @@ export async function fetchFeed(url, signal) {
     if (/accounts\.google\.com/.test(res.url) || /<html/i.test(body)) throw new SignedOutError('Not signed in to Gmail');
     throw new Error('Gmail sent something that is not a feed');
   }
-  return parseFeed(body);
+  const doc = new DOMParser().parseFromString(body, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('Could not read the Gmail feed');
+  return doc;
 }
 
-export function parseFeed(xml) {
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length) throw new Error('Could not read the Gmail feed');
-  const text = (el, tag) => el.getElementsByTagName(tag)[0]?.textContent?.trim() ?? '';
+const text = (el, tag) => el.getElementsByTagName(tag)[0]?.textContent?.trim() ?? '';
+const accountIn = (doc) => text(doc.documentElement, 'title').match(/\S+@\S+/)?.[0] ?? null; // "Gmail - Inbox for you@gmail.com"
 
-  const title = text(doc.documentElement, 'title'); // "Gmail - Inbox for you@gmail.com"
-  const account = title.match(/\S+@\S+/)?.[0] ?? null;
+// Only which account is signed in, for the welcome page. It doesn't look at the emails in the feed.
+export const fetchAccount = async (url, signal) => accountIn(await load(url, signal));
 
+export async function fetchFeed(url, signal) {
+  const doc = await load(url, signal);
   const entries = [...doc.getElementsByTagName('entry')].map((e) => {
     const time = text(e, 'issued') || text(e, 'modified') || text(e, 'published') || text(e, 'updated');
     return {
@@ -38,5 +40,5 @@ export function parseFeed(xml) {
       link: e.getElementsByTagName('link')[0]?.getAttribute('href') ?? '',
     };
   });
-  return { account, entries };
+  return { account: accountIn(doc), entries };
 }

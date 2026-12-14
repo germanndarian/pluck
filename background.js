@@ -2,6 +2,7 @@
 import { pageText, pickChannel } from './channel.js';
 import { findCode } from './extract.js';
 import { fillCode } from './fill.js';
+import { isLocked } from './lock.js';
 import { readOpenEmail } from './read.js';
 import { boundSite, checkSite, siteOf } from './site.js';
 import { showToast } from './toast.js';
@@ -42,7 +43,9 @@ chrome.notifications.onClicked.addListener(async (id) => {
 async function handle(msg, sender) {
   switch (msg.type) {
     case 'start':
-      return start();
+      return start({ fromPopup: sender.url === chrome.runtime.getURL('popup.html') });
+    case 'unlocked':
+      return unlocked();
     case 'stop':
       return stop();
     case 'status':
@@ -62,7 +65,8 @@ async function handle(msg, sender) {
 }
 
 // Returns false (and reads nothing) when you haven't given your OK on the welcome page.
-async function start() {
+// `tab` is the page you started from; without it, it's the one in front.
+async function start({ fromPopup = false, tab } = {}) {
   const { account = 0, usedIds = [], consent } = await chrome.storage.local.get(['account', 'usedIds', 'consent']);
   if (!consent) {
     endRun();
@@ -70,13 +74,17 @@ async function start() {
     await closeOffscreen();
     return false;
   }
+  if (await isLocked()) {
+    await askFirst(fromPopup);
+    return true;
+  }
   const prev = await getState();
   const runId = crypto.randomUUID();
   const startedAt = Date.now();
   endRun();
 
   // Read the login page: did the code go to your phone, your email, or can't we tell?
-  const { channel, reason } = await detectChannel();
+  const { channel, reason } = await detectChannel(tab);
   const email = channel !== 'sms';
   const texts = channel !== 'email';
   await setState({
@@ -107,14 +115,60 @@ async function startEmail(runId, account, usedIds, startedAt) {
   });
 }
 
-async function detectChannel() {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+const tabInFront = async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+
+async function detectChannel(from) {
+  const tab = from ?? (await tabInFront());
   try {
     const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: pageText });
     return pickChannel(frame?.result ?? '');
   } catch {
     return { channel: null, reason: null }; // no access to this page (e.g. a chrome:// page): watch both
   }
+}
+
+// --- "Check it's me" (lock.js): a small window asks before anything is read ---
+
+const lockWindow = async () =>
+  (await chrome.runtime.getContexts({ contextTypes: ['TAB'], documentUrls: [chrome.runtime.getURL('lock.html')] }))[0];
+
+let asking = null;
+const askFirst = (fromPopup) => (asking ??= openCheck(fromPopup).finally(() => (asking = null)));
+
+async function openCheck(fromPopup) {
+  // Remember the page you're on: that's where the code goes once you've passed.
+  const [tab, open] = [await tabInFront(), await lockWindow()];
+  const waiting = tab ? { tabId: tab.id, fromPopup } : null;
+  if (open) {
+    if (waiting && tab.windowId !== open.windowId) await setState({ status: 'locked', waiting });
+    return chrome.windows.update(open.windowId, { focused: true });
+  }
+  endRun();
+  await setState({ status: 'locked', waiting });
+  setBadge('none');
+  await closeOffscreen();
+
+  const size = { width: 440, height: 500 };
+  const around = tab && (await chrome.windows.get(tab.windowId).catch(() => null));
+  const place = around?.width
+    ? { left: Math.round(around.left + (around.width - size.width) / 2), top: Math.round(around.top + Math.max(0, (around.height - size.height) / 3)) }
+    : {};
+  await chrome.windows.create({ url: 'lock.html', type: 'popup', focused: true, ...size, ...place });
+}
+
+// The window says you passed. Don't take its word for it: start() looks at the lock again.
+async function unlocked() {
+  if (await isLocked()) return;
+  const { status, waiting } = await getState();
+  const open = await lockWindow();
+  if (open) await chrome.windows.remove(open.windowId).catch(() => {});
+  if (status !== 'locked') return;
+
+  const tab = waiting && (await chrome.tabs.get(waiting.tabId).catch(() => null));
+  if (tab) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  await start({ tab: tab ?? undefined });
+  // You clicked Pluck, and its popup made way for the check: show it again (Chrome 127 and later).
+  if (tab && waiting.fromPopup) await chrome.action.openPopup?.({ windowId: tab.windowId }).catch(() => {});
 }
 
 // Stops everything that belongs to the current run.

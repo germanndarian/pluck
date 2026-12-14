@@ -32,9 +32,9 @@ const boxes = [...CODE].map((digit, i) => {
   const times = [0, t, t2, IN, OUT, 1];
   return `
     <rect x="${x}" y="300" width="62" height="76" rx="13" fill="#ffffff" stroke-width="2">
-      ${anim('stroke', ['#cbd5e1', '#cbd5e1', '#34d399', '#34d399', '#cbd5e1', '#cbd5e1'], times)}
+      ${anim('stroke', ['#cdd6d4', '#cdd6d4', '#131d20', '#131d20', '#cdd6d4', '#cdd6d4'], times)}
     </rect>
-    <text x="${x + 31}" y="351" text-anchor="middle" font-family="${MONO}" font-size="34" font-weight="700" fill="#0f172a" opacity="0">${digit}
+    <text x="${x + 31}" y="351" text-anchor="middle" font-family="${MONO}" font-size="34" font-weight="700" fill="#131d20" opacity="0">${digit}
       ${anim('opacity', [0, 0, 1, 1, 0, 0], times)}
     </text>`;
 }).join('');
@@ -44,42 +44,32 @@ const ARC = 'M 905 214 C 880 470, 600 520, 420 336';
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" role="img" aria-label="A verification code arrives by email and Pluck fills it into the login page">
   <defs>
-    <radialGradient id="glow" cx="50%" cy="0%" r="75%">
-      <stop offset="0" stop-color="#34d399" stop-opacity=".22"/>
-      <stop offset="1" stop-color="#34d399" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glow2" cx="95%" cy="15%" r="45%">
-      <stop offset="0" stop-color="#22d3ee" stop-opacity=".12"/>
-      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6ee7b7"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4fd1a5"/><stop offset="1" stop-color="#17b6cf"/></linearGradient>
     <clipPath id="page"><rect x="70" y="148" width="640" height="372" rx="0"/></clipPath>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000" flood-opacity=".5"/></filter>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#13282c" flood-opacity=".18"/></filter>
   </defs>
 
-  <rect width="1200" height="600" rx="28" fill="#0b0b0e"/>
-  <rect width="1200" height="600" rx="28" fill="url(#glow)"/>
-  <rect width="1200" height="600" rx="28" fill="url(#glow2)"/>
+  <rect width="1200" height="600" rx="28" fill="#edf2f0"/>
 
   <!-- Browser window with a login page -->
   <g filter="url(#shadow)">
-    <rect x="70" y="100" width="640" height="420" rx="18" fill="#f8fafc"/>
-    <path d="M70 118 a18 18 0 0 1 18 -18 h604 a18 18 0 0 1 18 18 v30 h-640 z" fill="#1c1c22"/>
+    <rect x="70" y="100" width="640" height="420" rx="18" fill="#ffffff"/>
+    <path d="M70 118 a18 18 0 0 1 18 -18 h604 a18 18 0 0 1 18 18 v30 h-640 z" fill="#dfe7e5"/>
   </g>
-  <circle cx="98" cy="124" r="6" fill="#ff5f57" opacity=".85"/>
-  <circle cx="118" cy="124" r="6" fill="#febc2e" opacity=".85"/>
-  <circle cx="138" cy="124" r="6" fill="#28c840" opacity=".85"/>
-  <rect x="172" y="112" width="400" height="24" rx="12" fill="#0f0f13"/>
-  <text x="192" y="128.5" font-family="${SANS}" font-size="13" fill="#a1a1aa">acme.com/login</text>
+  <circle cx="98" cy="124" r="6" fill="#131d20" opacity=".2"/>
+  <circle cx="118" cy="124" r="6" fill="#131d20" opacity=".2"/>
+  <circle cx="138" cy="124" r="6" fill="#131d20" opacity=".2"/>
+  <rect x="172" y="112" width="400" height="24" rx="12" fill="#fbfdfc"/>
+  <text x="192" y="128.5" font-family="${SANS}" font-size="13" fill="#56676a">acme.com/login</text>
   <g clip-path="url(#page)">
-    <text x="132" y="232" font-family="${SANS}" font-size="28" font-weight="700" fill="#0f172a" letter-spacing="-0.5">Check your email</text>
-    <text x="132" y="266" font-family="${SANS}" font-size="16" fill="#64748b">We sent a 6-digit code to d••••@gmail.com</text>
+    <text x="132" y="232" font-family="${SANS}" font-size="28" font-weight="700" fill="#131d20" letter-spacing="-0.5">Check your email</text>
+    <text x="132" y="266" font-family="${SANS}" font-size="16" fill="#56676a">We sent a 6-digit code to y••••@example.com</text>
     ${boxes}
-    <rect x="132" y="304" width="2.5" height="0" fill="#0f172a"/>
-    <rect x="162" y="320" width="2" height="36" rx="1" fill="#0f172a">
+    <rect x="132" y="304" width="2.5" height="0" fill="#131d20"/>
+    <rect x="162" y="320" width="2" height="36" rx="1" fill="#131d20">
       ${anim('opacity', [0, 1, 0, 1, 0, 1, 0, 0], [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.42, 1], 'calcMode="discrete"')}
     </rect>
-    <rect x="132" y="410" width="442" height="52" rx="12" fill="#0f172a"/>
+    <rect x="132" y="410" width="442" height="52" rx="12" fill="#131d20"/>
     <text x="353" y="442" text-anchor="middle" font-family="${SANS}" font-size="16" font-weight="600" fill="#ffffff">Verify</text>
   </g>
 
@@ -93,12 +83,12 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" widt
   <g opacity="0">
     ${anim('opacity', [0, 0, 1, 1, 0, 0], [0, 0.08, 0.14, IN, OUT, 1])}
     ${move(['70 0', '70 0', '0 0', '0 0', '0 0', '70 0'], [0, 0.08, 0.16, IN, OUT, 1])}
-    <rect x="760" y="112" width="370" height="96" rx="18" fill="#17171c" stroke="#ffffff" stroke-opacity=".08"/>
-    <rect x="780" y="132" width="56" height="56" rx="14" fill="#34d399" fill-opacity=".14" stroke="#34d399" stroke-opacity=".3"/>
-    <path d="M794 150 h28 a3 3 0 0 1 3 3 v14 a3 3 0 0 1 -3 3 h-28 a3 3 0 0 1 -3 -3 v-14 a3 3 0 0 1 3 -3 z M793 152 l15 11 l15 -11" fill="none" stroke="url(#ink)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
-    <text x="852" y="153" font-family="${SANS}" font-size="17" font-weight="700" fill="#f4f4f5">Acme</text>
-    <text x="1108" y="153" text-anchor="end" font-family="${SANS}" font-size="13" fill="#71717a">now</text>
-    <text x="852" y="180" font-family="${SANS}" font-size="15" fill="#a1a1aa">Your verification code is <tspan fill="#f4f4f5" font-weight="600">${CODE}</tspan></text>
+    <rect x="760" y="112" width="370" height="96" rx="18" fill="#fbfdfc" stroke="#131d20" stroke-opacity=".1"/>
+    <circle cx="808" cy="160" r="26" fill="#131d20"/>
+    <text x="808" y="167" text-anchor="middle" font-family="${SANS}" font-size="20" font-weight="700" fill="#edf2f0">A</text>
+    <text x="852" y="153" font-family="${SANS}" font-size="17" font-weight="700" fill="#131d20">Acme</text>
+    <text x="1108" y="153" text-anchor="end" font-family="${SANS}" font-size="13" fill="#778689">now</text>
+    <text x="852" y="180" font-family="${SANS}" font-size="15" fill="#56676a">Your verification code is <tspan fill="#131d20" font-weight="700">${CODE}</tspan></text>
   </g>
 
   <!-- The swift -->
@@ -112,13 +102,13 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" widt
   <g opacity="0">
     ${anim('opacity', [0, 0, 1, 1, 0, 0], [0, 0.56, 0.61, IN, OUT, 1])}
     ${move(['0 26', '0 26', '0 0', '0 0', '0 0', '0 26'], [0, 0.56, 0.63, IN, OUT, 1])}
-    <rect x="760" y="404" width="370" height="104" rx="18" fill="#141418" stroke="#ffffff" stroke-opacity=".09"/>
-    <rect x="780" y="426" width="44" height="44" rx="13" fill="#34d399" fill-opacity=".13" stroke="#34d399" stroke-opacity=".3"/>
-    <path d="M791 448.5 l7 7 l15 -15" fill="none" stroke="#34d399" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="842" y="440" font-family="${SANS}" font-size="14" font-weight="600" fill="#a1a1aa">Filled in &amp; copied</text>
-    <text x="842" y="477" font-family="${MONO}" font-size="30" font-weight="700" fill="#fafafa" letter-spacing="5">${CODE}</text>
-    <text x="842" y="497" font-family="${SANS}" font-size="12.5" fill="#71717a">from Acme · 1s after it arrived</text>
-    <rect x="762" y="504" width="366" height="3" rx="1.5" fill="url(#ink)">
+    <rect x="760" y="404" width="370" height="104" rx="18" fill="#172225"/>
+    <circle cx="802" cy="448" r="22" fill="#93d3bd"/>
+    <path d="M791 448.5 l7 7 l15 -15" fill="none" stroke="#0e2019" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="842" y="440" font-family="${SANS}" font-size="14" font-weight="600" fill="#9db0ae">Filled in &amp; copied</text>
+    <text x="842" y="477" font-family="${MONO}" font-size="30" font-weight="700" fill="#e9f1ef" letter-spacing="5">${CODE}</text>
+    <text x="842" y="497" font-family="${SANS}" font-size="12.5" fill="#82959a">from Acme · 1s after it arrived</text>
+    <rect x="762" y="504" width="366" height="3" rx="1.5" fill="#93d3bd">
       ${anim('width', [366, 366, 366, 0, 0, 366], [0, 0.56, 0.61, IN, OUT, 1])}
     </rect>
   </g>

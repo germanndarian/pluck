@@ -1,4 +1,6 @@
 // Opening the popup starts watching right away. It shows whatever the watcher is doing.
+import { isLocked } from './lock.js';
+
 const WATCH_MS = 3 * 60 * 1000;
 const KEEP_RESULT_MS = 20 * 1000; // reopening the popup within 20s shows the last code instead of restarting
 
@@ -102,6 +104,7 @@ function startWatching() {
 const actions = {
   start: startWatching,
   stop: () => send('stop'),
+  unlock: () => send('start'),
   copy,
   open: () => chrome.tabs.create({ url: state.hit?.link || 'https://mail.google.com/' }),
   gmail: () => chrome.tabs.create({ url: `https://mail.google.com/mail/u/${$('#account-index').value}/` }),
@@ -154,8 +157,14 @@ async function init() {
   const stuck = state.status === 'watching' && Date.now() - state.startedAt > WATCH_MS + 15000;
   const recent = state.status === 'found' && Date.now() - (state.finishedAt ?? 0) < KEEP_RESULT_MS;
 
-  if ((state.status === 'watching' && !stuck) || recent) render();
-  else startWatching();
+  if ((state.status === 'watching' && !stuck) || recent) return render();
+  if (await isLocked()) {
+    // The background opens the small window that asks for Touch ID, and starts watching after it.
+    state = { status: 'locked' };
+    render();
+    return send('start');
+  }
+  startWatching();
 }
 
 init();

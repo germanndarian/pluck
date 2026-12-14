@@ -1,6 +1,6 @@
 # Pluck privacy policy
 
-*Last updated: December 8, 2026* · Also at [dariangermann.com/pluck/privacy](https://dariangermann.com/pluck/privacy/)
+*Last updated: December 14, 2026* · Also at [dariangermann.com/pluck/privacy](https://dariangermann.com/pluck/privacy/)
 
 Pluck is a browser extension that finds verification codes in your Gmail and your text messages, types them into the page you're on and copies them. This page says exactly what it reads, what it keeps, and where it goes.
 
@@ -9,6 +9,8 @@ Pluck is a browser extension that finds verification codes in your Gmail and you
 ## When Pluck reads anything
 
 Only after you've given your OK on Pluck's welcome page, and then only while it's watching. It watches when you click Pluck or press its shortcut, and stops after at most 3 minutes, or as soon as it has found a code. Only messages from the last 2 minutes count.
+
+While the welcome page is open, it also asks Gmail's feed which account you're signed in to, so it can show that Gmail is connected. It takes only your Gmail address from it.
 
 ## What Pluck reads
 
@@ -29,9 +31,10 @@ Everything below is stored by your browser on your computer:
 - **Your settings:** which Gmail account to watch, whether auto-fill is on, whether you skipped texts, and when you gave your OK.
 - **Message IDs** of the last 100 emails and texts Pluck has used or checked, so it doesn't pick up the same code twice. These are IDs only, not the messages.
 - **Sites you trusted** with "Fill in & trust", such as `live.com · codes from microsoft.com`. You can see and remove them on the welcome page.
-- **The last code found**, with its sender, subject and preview, so the popup can show it. Your browser deletes this when it closes.
+- **The "Check it's me" lock**, only if you switch it on: the ID of a key your browser makes for Pluck, and the time of your last check, which your browser deletes when it closes. The check itself (Touch ID, Windows Hello or your password) is done by your computer. Pluck only learns that you passed, and never sees your fingerprint, face or password.
+- **The last code found**, with its sender, subject and preview, the last email Pluck opened without finding a code, and your Gmail address, so the popup can show them. Your browser deletes these when it closes.
 
-Removing Pluck from your browser deletes all of it.
+Removing Pluck from your browser deletes all of this. If you switched on the lock, its key isn't stored by Pluck but with your passkeys, by your computer or your browser's password manager, which may sync them to your other devices. It can stay there after you switch the lock off or remove Pluck.
 
 ## What Pluck shares
 

@@ -84,7 +84,7 @@ You know it. The site says *"we sent you a code"*. You switch to Gmail and wait.
 **2.** Pluck opens its welcome page and walks you through the rest: pin it, give it your OK, and check that Gmail is connected. Every step **ticks itself off** the moment it's done, so you always know where you are.
 
 <div align="center">
-  <img src="docs/welcome.png" width="680" alt="Pluck's welcome page with every step ticked off">
+  <img src="docs/welcome.png" width="680" alt="Pluck's welcome page with the setup steps ticked off">
 </div>
 
 ### Texts too, on a Mac
@@ -183,6 +183,7 @@ You can see and remove the sites you trusted on the welcome page (Pluck popup â†
 | **You decide** | Pluck reads nothing until you click **Allow** on its welcome page, and you can take that back there any time. |
 | **Nothing leaves your computer** | There's no Pluck server and no analytics. Your mail and texts are read on your machine and nowhere else. |
 | **It only looks when you ask** | Pluck watches for at most three minutes after you click it, then stops. |
+| **Lock it if you like** | Switch on **Check it's me** on the welcome page, and Pluck asks for Touch ID or Windows Hello before it starts, at most once every 30 minutes. Your computer does the check; Pluck never sees your fingerprint or password. |
 | **Only fresh messages** | Only messages from the last two minutes count. Older ones are ignored. |
 | **Checked downloads** | The Mac installer only installs the Messages helper if it matches the checksum written into the installer. Anything else stops it before it changes your Mac. |
 | **Every line is readable** | It's a few hundred lines of plain JavaScript and one small Swift file. Start with [`background.js`](background.js), and [`site.js`](site.js) for the site check. |
@@ -267,14 +268,14 @@ install.sh   the Mac installer
 The repository folder *is* the extension, so you can load it in Chrome as it is.
 
 ```bash
-node --test dev/*.test.mjs         # code finding, page reading, site check, Messages helper (on a throwaway database)
+node --test dev/*.test.mjs         # code finding, page reading, site check, lock, Messages helper (on a throwaway database)
 cd dev && npm install && npm run e2e   # the real extension in Chromium, against a fake Gmail and fake Messages
 cd dev && npm run store                # the zip to upload to the Chrome Web Store, in dist/
 ```
 
 **Making a release:** raise `version` in `manifest.json`, rebuild the helper with `helper/build.sh` if its code changed, and publish a GitHub release `vX.Y.Z` with `Pluck.zip` and `pluck-messages`. Then set `release` and `helper_sha256` in `install.sh` to that release and `shasum -a 256` of its `pluck-messages`, and push. The commands on dariangermann.com/pluck point to one exact commit of `install.sh`, so move them to the new commit too.
 
-The end-to-end test loads the real extension, serves a fake Gmail over HTTPS and points the helper at a throwaway Messages database. It runs over 50 checks: speed, auto-fill, texts, the site check, the welcome page, and what happens when things go wrong.
+The end-to-end test loads the real extension, serves a fake Gmail over HTTPS and points the helper at a throwaway Messages database. It runs over 60 checks: speed, auto-fill, texts, the site check, the lock, the welcome page, and what happens when things go wrong.
 
 <br>
 

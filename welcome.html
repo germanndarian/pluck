@@ -9,12 +9,13 @@
 <body>
 <main>
   <header class="hero">
-    <img class="logo" src="icons/128.png" alt="" width="72" height="72">
-    <h1>Welcome to Pluck</h1>
+    <img class="logo" src="icons/128.png" alt="" width="56" height="56">
+    <h1>Welcome <span>to Pluck.</span></h1>
     <p class="lead">A couple of quick checks and you're set. Each step ticks itself off the moment it's done.</p>
-    <div class="pill" id="overall"><span class="dot"></span><span id="overall-text">Checking…</span></div>
+    <div class="pill" id="overall"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span id="overall-text">Checking…</span></div>
   </header>
 
+  <div class="steps">
   <!-- 1. Pin -->
   <section class="step" id="step-pin" data-state="checking">
     <div class="badge"><span class="num">1</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
@@ -130,11 +131,23 @@
     </div>
   </section>
 
-  <!-- Site check (nothing to set up) -->
-  <section class="step safety" id="safety">
-    <div class="badge shield" aria-hidden="true">
-      <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.3-2.9 8-7 9.5-4.1-1.5-7-5.2-7-9.5V6l7-3z"/><path d="M9 12.2l2.1 2.1L15.2 10"/></svg>
+  <!-- "Check it's me": optional, off until you switch it on -->
+  <section class="step extra" id="step-lock" data-state="off">
+    <div class="badge" aria-hidden="true">
+      <svg class="padlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
     </div>
+    <div class="body">
+      <h2 id="lock-title">Check it's me <span class="tag">Optional</span></h2>
+      <p class="status" id="lock-status" role="status">Checking…</p>
+      <p class="hint done-only">If it ever stops working, remove Pluck from your browser and add it again.</p>
+    </div>
+    <button class="toggle" id="lock-switch" data-action="lock" role="switch" aria-checked="false" aria-labelledby="lock-title" disabled></button>
+  </section>
+
+  <!-- Site check (nothing to set up) -->
+  <section class="step extra safety" id="safety">
+    <div class="badge built-in" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <div class="body">
       <h2>Safe by default <span class="tag">Built in</span></h2>
       <p class="status">Pluck only types a code into the site that sent it. Somewhere else, like a fake copy of a login page, it only copies the code and warns you.</p>
@@ -144,6 +157,15 @@
       </div>
     </div>
   </section>
+
+
+  <!-- The end: appears once every step above is ticked off (or skipped) -->
+  <section class="finish" id="finish" aria-live="polite" hidden>
+    <h2>That's everything, <span>you're ready.</span></h2>
+    <p>Click Pluck when your next code is on its way. Done takes you to Pluck's website.</p>
+    <button class="primary" data-action="finish">Done</button>
+  </section>
+  </div>
 
   <footer>You can open this page again any time: Pluck popup → <b>Setup</b>.</footer>
 </main>
