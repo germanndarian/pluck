@@ -30,6 +30,7 @@
       <p class="reason" id="reason" hidden></p>
       <p class="problem" id="problem" hidden></p>
       <button class="link setup" id="setup-texts" data-action="setup" hidden></button>
+      <button class="link setup" id="setup-mail" data-action="setup-mail" hidden>Fix the Mail app</button>
       <p class="reading" id="reading" hidden></p>
       <button class="ghost" data-action="stop">Stop</button>
       <button class="link hint" id="shortcut" data-action="shortcuts"></button>
@@ -55,7 +56,7 @@
       <h1>Code email arrived</h1>
       <p class="sub" id="nocode-meta"></p>
       <div class="row">
-        <button class="primary" data-action="open">Open email</button>
+        <button class="primary" data-action="open" id="open-email">Open email</button>
         <button class="ghost" data-action="start">Watch again</button>
       </div>
     </section>
@@ -74,6 +75,13 @@
       <h1>Sign in to Gmail first</h1>
       <p class="sub">Pluck reads the Gmail account you're signed into in Chrome.</p>
       <button class="primary" data-action="gmail">Open Gmail</button>
+    </section>
+
+    <section data-view="nosource">
+      <div class="glyph warn" aria-hidden="true">!</div>
+      <h1>No email to watch</h1>
+      <p class="sub" id="nosource-meta"></p>
+      <button class="primary" data-action="setup-mail">Open setup</button>
     </section>
 
     <section data-view="consent">
@@ -107,7 +115,7 @@
       <span class="track" aria-hidden="true"></span>
       <span>Auto-fill code field</span>
     </label>
-    <label class="picker">
+    <label class="picker" id="account-picker">
       <span>Account</span>
       <select id="account-index">
         <option value="0">1</option>

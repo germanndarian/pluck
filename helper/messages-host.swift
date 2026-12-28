@@ -1,20 +1,31 @@
 // Pluck's Messages helper. Chrome starts it while Pluck is watching (native messaging) and
-// stops it right after. It reads incoming texts from the Messages database on this Mac,
-// from a given moment on, and passes them to the extension. It only reads; it never sends,
-// changes or deletes anything.
+// stops it right after. It reads incoming texts from the Messages database on this Mac and,
+// if you switched that on, new emails from the Mail app's index, from a given moment on, and
+// passes them to the extension. It only reads; it never sends, changes or deletes anything.
 //
 // Protocol (Chrome native messaging: 4-byte length + JSON, both ways):
-//   in:  {"type":"watch","since":<unix ms>}
-//   out: {"type":"ready","path":…}                                   the database could be opened
+//   in:  {"type":"watch","since":<unix ms>,"texts":<bool, default true>,"mail":<bool, default false>}
+//        {"type":"read","id":<mail id>}                               one email's text, when its preview hides the code
+//   out: {"type":"ready","path":…}                                   the Messages database could be opened
 //        {"type":"messages","items":[{id,text,from,date}]}            new incoming texts
 //        {"type":"error","code":"no-access"|"no-db","detail":…,"path":…}  can't read Messages
+//        {"type":"mail-ready","path":…}                              the Mail app's index could be opened
+//        {"type":"mail","items":[{id,subject,preview,from,fromEmail,date}]}  new emails
+//        {"type":"mail-error","code":"no-access"|"no-db"|"unsupported","detail":…,"path":…}  can't read Mail
+//        {"type":"body","id":…,"text":…}                              the answer to "read" (no text: couldn't read it)
 // "path" is where this helper lives, so the setup page can tell you exactly what to allow.
+// Every answer carries "v": a helper from before Mail support has none, which is how the
+// extension knows to ask for an update.
 import Foundation
 import SQLite3
 
 let out = DispatchQueue(label: "pluck.out")
 
-func send(_ object: [String: Any]) {
+let helperVersion = 2
+
+func send(_ message: [String: Any]) {
+  var object = message
+  object["v"] = helperVersion
   guard let json = try? JSONSerialization.data(withJSONObject: object) else { return }
   var length = UInt32(json.count).littleEndian
   let frame = Data(bytes: &length, count: 4) + json
@@ -59,10 +70,13 @@ final class Watcher {
   var lastRow: Int64 = 0
   var sinceApple: Int64 = 0
   var timer: DispatchSourceTimer?
+  var started = false
 
   init(path: String) { self.path = path }
 
   func start(sinceMs: Double) {
+    if started { return }
+    started = true
     sinceApple = Int64((sinceMs / 1000 - appleEpoch) * 1_000_000_000)
     // Without Full Disk Access the Messages folder can't even be looked into, so only call the
     // database missing when its folder is readable and it isn't there.
@@ -72,7 +86,9 @@ final class Watcher {
       return
     }
     let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_URI
-    if sqlite3_open_v2("file:\(path)?mode=ro", &db, flags, nil) != SQLITE_OK || !poll() {
+    let opened = sqlite3_open_v2("file:\(path)?mode=ro", &db, flags, nil) == SQLITE_OK
+    sqlite3_busy_timeout(db, 250) // Messages, or a second helper, may be busy with it for a moment
+    if !opened || !poll() {
       let detail = db.map { String(cString: sqlite3_errmsg($0)) } ?? "could not open"
       send(["type": "error", "code": "no-access", "detail": detail, "path": selfPath])
       return
@@ -123,13 +139,393 @@ final class Watcher {
   }
 }
 
+// --- The Mail app ---
+//
+// Mail keeps an index of every message in ~/Library/Mail/V<n>/MailData/Envelope Index (SQLite):
+// sender, subject, the preview line and the time it arrived. That's what is read here, the same
+// way the texts are. Each message's full text is in its own .emlx file, which is only opened
+// when the extension asks for one email whose preview hides the code.
+// Apple doesn't document any of this, so nothing below takes a table or column for granted.
+
+final class MailWatcher {
+  let root: String // ~/Library/Mail
+  let queue = DispatchQueue(label: "pluck.mail")
+  var base = "" // …/V10
+  var db: OpaquePointer?
+  var sql = ""
+  var since = 0.0 // unix seconds
+  var floorRow: Int64 = 0
+  var passedOn: [Int64: Bool] = [:] // emails passed on in this run, and whether they had a preview yet
+  var stores: [String]? // the folders that hold .emlx files
+  var timer: DispatchSourceTimer?
+  var started = false
+
+  init(root: String) { self.root = root }
+
+  func start(sinceMs: Double) { queue.async { self.begin(sinceMs) } }
+
+  private func fail(_ code: String, _ detail: String) {
+    started = false
+    if db != nil { sqlite3_close(db); db = nil }
+    send(["type": "mail-error", "code": code, "detail": detail, "path": selfPath])
+  }
+
+  private func begin(_ sinceMs: Double) {
+    if started { return }
+    started = true
+    since = sinceMs / 1000
+    let fm = FileManager.default
+
+    // Without Full Disk Access macOS won't even list the Mail folder. Only call it missing when
+    // the folder it should be in can be looked into and it isn't there.
+    let versions: [String]
+    do {
+      versions = try fm.contentsOfDirectory(atPath: root)
+    } catch {
+      let around = try? fm.contentsOfDirectory(atPath: (root as NSString).deletingLastPathComponent)
+      let missing = around.map { !$0.contains((root as NSString).lastPathComponent) } ?? false
+      return fail(missing ? "no-db" : "no-access", error.localizedDescription)
+    }
+    // One folder per storage format ("V10" today): take the newest one that has an index.
+    let newest = versions
+      .compactMap { name -> (Int, String)? in
+        guard name.hasPrefix("V"), let n = Int(name.dropFirst()) else { return nil }
+        return (n, "\(root)/\(name)")
+      }
+      .sorted { $0.0 > $1.0 }
+      .first { fm.fileExists(atPath: "\($0.1)/MailData/Envelope Index") }
+    guard let folder = newest?.1 else { return fail("no-db", "No Mail index in \(root)") }
+    base = folder
+
+    guard sqlite3_open_v2("\(base)/MailData/Envelope Index", &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+      return fail("no-access", db.map { String(cString: sqlite3_errmsg($0)) } ?? "could not open")
+    }
+    sqlite3_busy_timeout(db, 250)
+    let messages = columns("messages")
+    guard !messages.isEmpty else { return fail("no-access", String(cString: sqlite3_errmsg(db))) }
+    guard messages.contains("date_received") else { return fail("unsupported", "The Mail index has no date_received column") }
+    sql = query(messages)
+
+    // Mail numbers messages in the order they arrive, so the newest few hundred cover any 2 minutes.
+    var stmt: OpaquePointer?
+    if sqlite3_prepare_v2(db, "SELECT COALESCE(MAX(ROWID), 0) FROM messages", -1, &stmt, nil) == SQLITE_OK,
+       sqlite3_step(stmt) == SQLITE_ROW {
+      floorRow = max(0, sqlite3_column_int64(stmt, 0) - 500)
+    }
+    sqlite3_finalize(stmt)
+
+    guard poll() else { return fail("unsupported", String(cString: sqlite3_errmsg(db))) }
+    send(["type": "mail-ready", "path": selfPath])
+    let t = DispatchSource.makeTimerSource(queue: queue)
+    t.schedule(deadline: .now() + .milliseconds(500), repeating: .milliseconds(500))
+    t.setEventHandler { [weak self] in _ = self?.poll() }
+    t.resume()
+    timer = t
+  }
+
+  private func columns(_ table: String) -> Set<String> {
+    var names = Set<String>()
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, "PRAGMA table_info(\(table))", -1, &stmt, nil) == SQLITE_OK else { return names }
+    defer { sqlite3_finalize(stmt) }
+    while sqlite3_step(stmt) == SQLITE_ROW {
+      if let name = sqlite3_column_text(stmt, 1) { names.insert(String(cString: name)) }
+    }
+    return names
+  }
+
+  // Subject, sender and preview live in tables of their own; leave out whatever this Mail doesn't have.
+  private func query(_ messages: Set<String>) -> String {
+    let addresses = columns("addresses")
+    let subject = messages.contains("subject") && columns("subjects").contains("subject")
+    let sender = messages.contains("sender") && addresses.contains("address")
+    let summary = messages.contains("summary") && columns("summaries").contains("summary")
+    let mailbox = messages.contains("mailbox") && columns("mailboxes").contains("url")
+    let prefix = messages.contains("subject_prefix") ? "COALESCE(m.subject_prefix, '') || " : ""
+    // Arrival times are seconds since 1970 on the Macs seen so far; seconds since 2001 are told
+    // apart by not being 31 years in the future once converted (?3 is tomorrow).
+    let arrived = "(CASE WHEN m.date_received + 978307200 > ?3 THEN m.date_received ELSE m.date_received + 978307200 END)"
+    return """
+      SELECT m.ROWID,
+        \(subject ? "\(prefix)COALESCE(s.subject, '')" : "''"),
+        \(sender ? "COALESCE(a.address, '')" : "''"),
+        \(sender && addresses.contains("comment") ? "COALESCE(a.comment, '')" : "''"),
+        \(summary ? "COALESCE(p.summary, '')" : "''"),
+        \(mailbox ? "COALESCE(b.url, '')" : "''"),
+        \(arrived)
+      FROM messages m
+        \(subject ? "LEFT JOIN subjects s ON s.ROWID = m.subject" : "")
+        \(sender ? "LEFT JOIN addresses a ON a.ROWID = m.sender" : "")
+        \(summary ? "LEFT JOIN summaries p ON p.ROWID = m.summary" : "")
+        \(mailbox ? "LEFT JOIN mailboxes b ON b.ROWID = m.mailbox" : "")
+      WHERE m.ROWID > ?1 AND \(arrived) >= ?2 \(messages.contains("deleted") ? "AND m.deleted = 0" : "")
+      ORDER BY m.ROWID ASC LIMIT 200
+      """
+  }
+
+  // Mail you sent, drafts, the trash and junk never hold a code for you.
+  private func notIncoming(_ mailboxURL: String) -> Bool {
+    let name = (mailboxURL.removingPercentEncoding ?? mailboxURL).lowercased()
+    guard let last = name.split(separator: "/").last else { return false }
+    let starts = ["sent", "gesendet", "envoy", "inviat", "enviad", "draft", "entw", "brouillon", "bozz", "borrador",
+                  "trash", "deleted", "gelöscht", "papierkorb", "corbeille", "cestino", "papelera",
+                  "junk", "spam", "werbung", "indésirable", "outbox"]
+    return last.split(whereSeparator: { !$0.isLetter }).contains { word in starts.contains { word.hasPrefix($0) } }
+  }
+
+  // Passes on emails that arrived since `since`. An email is passed on again once Mail has
+  // filled in its preview. Returns false if the query failed.
+  func poll() -> Bool {
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return false }
+    defer { sqlite3_finalize(stmt) }
+    sqlite3_bind_int64(stmt, 1, floorRow)
+    sqlite3_bind_double(stmt, 2, since)
+    sqlite3_bind_double(stmt, 3, Date().timeIntervalSince1970 + 86_400)
+    let column = { (i: Int32) in sqlite3_column_text(stmt, i).map { String(cString: $0) } ?? "" }
+
+    var items: [[String: Any]] = []
+    var step = sqlite3_step(stmt)
+    while step == SQLITE_ROW {
+      let row = sqlite3_column_int64(stmt, 0)
+      let preview = column(4)
+      if passedOn[row] != true, passedOn[row] == nil || !preview.isEmpty, !notIncoming(column(5)) {
+        passedOn[row] = !preview.isEmpty
+        let address = column(2), name = column(3)
+        items.append([
+          "id": row, "subject": column(1), "preview": String(preview.prefix(4000)),
+          "from": name.isEmpty ? address : name, "fromEmail": address,
+          "date": sqlite3_column_double(stmt, 6) * 1000,
+        ])
+      }
+      step = sqlite3_step(stmt)
+    }
+    if step != SQLITE_DONE && step != SQLITE_BUSY { return false }
+    if !items.isEmpty { send(["type": "mail", "items": items]) }
+    return true
+  }
+
+  // One email's text, for the extension. Only emails passed on in this run can be asked for.
+  // A message that has only just arrived may still be downloading, so this waits a little for it.
+  func read(_ row: Int64, attempt: Int = 0) {
+    queue.async {
+      guard self.passedOn[row] != nil else { return send(["type": "body", "id": row]) }
+      if let text = self.text(of: row) { return send(["type": "body", "id": row, "text": text]) }
+      self.stores = nil // a new mailbox may have appeared in the meantime
+      if attempt >= 20 { return send(["type": "body", "id": row]) }
+      self.queue.asyncAfter(deadline: .now() + .milliseconds(300)) { self.read(row, attempt: attempt + 1) }
+    }
+  }
+
+  // Message 123456 is stored as …/<mailbox>.mbox/<id>/Data/3/2/1/Messages/123456.emlx
+  // ("partial" while its attachments aren't downloaded yet); small numbers sit in Data/Messages.
+  private func text(of row: Int64) -> String? {
+    if stores == nil { stores = findStores() }
+    var digits: [String] = []
+    var n = row / 1000
+    while n > 0 {
+      digits.append(String(n % 10))
+      n /= 10
+    }
+    let folders = Set([(["Data"] + digits + ["Messages"]).joined(separator: "/"), "Data/Messages"])
+    for store in stores ?? [] {
+      for folder in folders {
+        for name in ["\(row).emlx", "\(row).partial.emlx"] {
+          if let data = FileManager.default.contents(atPath: "\(store)/\(folder)/\(name)"), let text = emlxText(data) {
+            return text
+          }
+        }
+      }
+    }
+    return nil
+  }
+
+  // Every folder under the Mail folder that has a "Data" folder in it. Only folder names are
+  // looked at here, never the messages inside.
+  private func findStores() -> [String] {
+    let fm = FileManager.default
+    var found: [String] = []
+    func walk(_ dir: String, _ depth: Int) {
+      guard depth < 8, let names = try? fm.contentsOfDirectory(atPath: dir) else { return }
+      if names.contains("Data") { found.append(dir) }
+      for name in names where name != "Data" && name != "MailData" && !name.hasPrefix(".") {
+        var isDir: ObjCBool = false
+        if fm.fileExists(atPath: "\(dir)/\(name)", isDirectory: &isDir), isDir.boolValue { walk("\(dir)/\(name)", depth + 1) }
+      }
+    }
+    walk(base, 0)
+    return found
+  }
+}
+
+// --- Reading one email file ---
+
+// An .emlx file is a line with a byte count, then that many bytes of ordinary email (headers,
+// blank line, body), then Mail's own notes about it.
+func emlxText(_ file: Data) -> String? {
+  guard let lineEnd = file.firstIndex(of: 0x0A),
+        let count = Int(String(decoding: file[file.startIndex..<lineEnd], as: UTF8.self).trimmingCharacters(in: .whitespaces))
+  else { return nil }
+  let start = lineEnd + 1
+  guard count > 0, start < file.endIndex else { return nil }
+  let parts = emailText(file.subdata(in: start..<min(file.endIndex, start + count)), depth: 0)
+  let text = [parts.plain, parts.html].filter { !$0.isEmpty }.joined(separator: "\n")
+  return text.isEmpty ? nil : String(text.prefix(20_000))
+}
+
+// The text of an email or of one part of it: plain text as it is, HTML with its tags taken out.
+func emailText(_ part: Data, depth: Int) -> (plain: String, html: String) {
+  let crlf = part.range(of: Data("\r\n\r\n".utf8)), lf = part.range(of: Data("\n\n".utf8))
+  let gap = [crlf, lf].compactMap { $0 }.min { $0.lowerBound < $1.lowerBound }
+  let head = String(decoding: part[part.startIndex..<(gap?.lowerBound ?? part.endIndex)], as: UTF8.self)
+  let body = gap.map { part.subdata(in: $0.upperBound..<part.endIndex) } ?? Data()
+
+  // Headers: "Name: value", where a line starting with a space carries on the one before.
+  var headers: [String: String] = [:]
+  var last = ""
+  for line in head.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n") {
+    if line.first == " " || line.first == "\t" {
+      if !last.isEmpty { headers[last, default: ""] += " " + line.trimmingCharacters(in: .whitespaces) }
+    } else if let colon = line.firstIndex(of: ":") {
+      last = line[..<colon].lowercased()
+      headers[last] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+    }
+  }
+  let type = headers["content-type"] ?? "text/plain"
+  let kind = type.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? "text/plain"
+
+  if kind.hasPrefix("multipart/") {
+    guard depth < 6, let boundary = parameter("boundary", in: type) else { return ("", "") }
+    var plain: [String] = [], html: [String] = []
+    for piece in pieces(of: body, boundary: boundary) {
+      let text = emailText(piece, depth: depth + 1)
+      if !text.plain.isEmpty { plain.append(text.plain) }
+      if !text.html.isEmpty { html.append(text.html) }
+    }
+    return (plain.joined(separator: "\n"), html.joined(separator: "\n"))
+  }
+  guard kind.hasPrefix("text/"), !(headers["content-disposition"] ?? "").lowercased().hasPrefix("attachment") else { return ("", "") }
+
+  var bytes = body
+  switch (headers["content-transfer-encoding"] ?? "").lowercased() {
+  case "base64": bytes = Data(base64Encoded: body, options: .ignoreUnknownCharacters) ?? Data()
+  case "quoted-printable": bytes = quotedPrintable(body)
+  default: break
+  }
+  let text = decode(bytes, charset: parameter("charset", in: type))
+  return kind == "text/html" ? ("", plainFromHTML(text)) : (text.trimmingCharacters(in: .whitespacesAndNewlines), "")
+}
+
+func parameter(_ name: String, in header: String) -> String? {
+  guard let regex = try? NSRegularExpression(pattern: "\(name)\\s*=\\s*(?:\"([^\"]*)\"|([^;\\s]+))", options: .caseInsensitive),
+        let match = regex.firstMatch(in: header, range: NSRange(header.startIndex..., in: header)) else { return nil }
+  for group in 1...2 {
+    if let range = Range(match.range(at: group), in: header) { return String(header[range]) }
+  }
+  return nil
+}
+
+// The parts of a multipart body: what stands between its "--boundary" lines.
+func pieces(of body: Data, boundary: String) -> [Data] {
+  let mark = Data("--\(boundary)".utf8), dashes = Data("--".utf8)
+  var parts: [Data] = []
+  var from: Data.Index?
+  var search = body.startIndex
+  while search < body.endIndex, let hit = body.range(of: mark, in: search..<body.endIndex) {
+    if let from { parts.append(body.subdata(in: from..<hit.lowerBound)) }
+    from = nil
+    if body[hit.upperBound...].starts(with: dashes) { break } // the closing line
+    guard let lineEnd = body[hit.upperBound...].firstIndex(of: 0x0A) else { break }
+    from = lineEnd + 1
+    search = lineEnd + 1
+  }
+  if let from, from < body.endIndex { parts.append(body.subdata(in: from..<body.endIndex)) }
+  return parts
+}
+
+func quotedPrintable(_ data: Data) -> Data {
+  let bytes = [UInt8](data)
+  var out = Data(capacity: bytes.count)
+  var i = 0
+  let hex = { (b: UInt8) -> UInt8? in
+    switch b {
+    case 0x30...0x39: return b - 0x30
+    case 0x41...0x46: return b - 0x41 + 10
+    case 0x61...0x66: return b - 0x61 + 10
+    default: return nil
+    }
+  }
+  while i < bytes.count {
+    if bytes[i] == 0x3D { // "="
+      if i + 1 < bytes.count, bytes[i + 1] == 0x0A { i += 2; continue } // a line that carries on
+      if i + 2 < bytes.count, bytes[i + 1] == 0x0D, bytes[i + 2] == 0x0A { i += 3; continue }
+      if i + 2 < bytes.count, let high = hex(bytes[i + 1]), let low = hex(bytes[i + 2]) {
+        out.append(high << 4 | low)
+        i += 3
+        continue
+      }
+    }
+    out.append(bytes[i])
+    i += 1
+  }
+  return out
+}
+
+func decode(_ data: Data, charset: String?) -> String {
+  if let charset {
+    let encoding = CFStringConvertIANACharSetNameToEncoding(charset as CFString)
+    if encoding != kCFStringEncodingInvalidId,
+       let text = String(data: data, encoding: String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(encoding))) {
+      return text
+    }
+  }
+  return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+}
+
+// What you'd read on screen: no styles or scripts, a new line where a block ends, and nothing
+// between the letters of a word that is only styled in pieces (some emails wrap each digit).
+func plainFromHTML(_ html: String) -> String {
+  var text = html
+  let replace = { (pattern: String, with: String) in
+    text = text.replacingOccurrences(of: pattern, with: with, options: [.regularExpression, .caseInsensitive])
+  }
+  replace("<(style|script|head|title)\\b[^>]*>[\\s\\S]*?</\\1\\s*>", " ")
+  replace("<!--[\\s\\S]*?-->", " ")
+  replace("</?(br|p|div|tr|table|h[1-6]|li|ul|ol|section|article|header|footer|blockquote|hr|center)\\b[^>]*>", "\n")
+  replace("</?(td|th)\\b[^>]*>", " ")
+  replace("<[^>]+>", "")
+  for (entity, character) in ["&nbsp;": " ", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&apos;": "'", "&zwnj;": "", "&shy;": ""] {
+    text = text.replacingOccurrences(of: entity, with: character, options: .caseInsensitive)
+  }
+  if let numbered = try? NSRegularExpression(pattern: "&#(x[0-9a-f]+|[0-9]+);", options: .caseInsensitive) {
+    for match in numbered.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+      guard let whole = Range(match.range, in: text), let digits = Range(match.range(at: 1), in: text) else { continue }
+      let raw = text[digits].lowercased()
+      let value = raw.hasPrefix("x") ? UInt32(raw.dropFirst(), radix: 16) : UInt32(raw)
+      text.replaceSubrange(whole, with: value.flatMap(Unicode.Scalar.init).map { String(Character($0)) } ?? "")
+    }
+  }
+  text = text.replacingOccurrences(of: "&amp;", with: "&", options: .caseInsensitive)
+  replace("[ \\t\\u00a0]+", " ")
+  replace(" ?\\n[ \\n]*", "\n")
+  return text.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
 let home = FileManager.default.homeDirectoryForCurrentUser.path
-let dbPath = ProcessInfo.processInfo.environment["PLUCK_CHAT_DB"] ?? "\(home)/Library/Messages/chat.db"
-let watcher = Watcher(path: dbPath)
+let environment = ProcessInfo.processInfo.environment
+let watcher = Watcher(path: environment["PLUCK_CHAT_DB"] ?? "\(home)/Library/Messages/chat.db")
+let mail = MailWatcher(root: environment["PLUCK_MAIL_DIR"] ?? "\(home)/Library/Mail")
 
 while let message = receive() {
-  if message["type"] as? String == "watch", let since = message["since"] as? Double {
-    watcher.start(sinceMs: since)
+  switch message["type"] as? String {
+  case "watch":
+    guard let since = message["since"] as? Double else { break }
+    if message["texts"] as? Bool ?? true { watcher.start(sinceMs: since) }
+    if message["mail"] as? Bool ?? false { mail.start(sinceMs: since) }
+  case "read":
+    if let id = (message["id"] as? NSNumber)?.int64Value { mail.read(id) }
+  default:
+    break
   }
 }
 exit(0)

@@ -16,7 +16,7 @@ const INSTALL_CMD =
 
 const $ = (sel) => document.querySelector(sel);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const done = { pin: false, consent: false, gmail: false };
+const done = { pin: false, consent: false, email: false }; // email: Gmail, or the Mail app if that's what you use instead
 let consent = false; // nothing is read before you click Allow
 
 function setStep(sel, state, status) {
@@ -29,14 +29,16 @@ function setStep(sel, state, status) {
   showFinish();
 }
 
-// The end of the page: once every step is ticked off, with texts skipped or not there at all counting too,
-// a Done button appears that goes to Pluck's website.
+// The end of the page: once every step is ticked off, with texts skipped or not there at all counting
+// too, a Done button appears that goes to Pluck's website.
 const WEBSITE = 'https://dariangermann.com/pluck/';
 function showFinish() {
   const textsStep = $('#step-texts');
+  const mailStep = $('#step-mail');
   const finished =
     Object.values(done).every(Boolean) &&
     (textsStep.hidden || ['done', 'skipped'].includes(textsStep.dataset.state)) &&
+    (mailStep.hidden || mailStep.dataset.state === 'done') &&
     $('#step-try').dataset.state === 'done';
   const finish = $('#finish');
   if (finish.hidden !== finished) return; // already right
@@ -72,9 +74,11 @@ function showConsent() {
   done.consent = consent;
   setStep('#step-consent', consent ? 'done' : 'todo', consent ? 'Done. Pluck may read your codes while it watches.' : 'Pluck needs your OK before it reads anything.');
   if (!consent) {
-    done.gmail = false;
-    setStep('#step-gmail', 'waiting', 'Waiting for your OK above.');
+    gmailOk = false;
+    done.email = false;
+    if (!gmailSkipped) setStep('#step-gmail', 'waiting', 'Waiting for your OK above.');
     if (!textsSkipped) setStep('#step-texts', 'waiting', 'Waiting for your OK above.');
+    showMail();
   }
 }
 
@@ -86,70 +90,157 @@ async function setConsent(yes) {
     chrome.runtime.sendMessage({ to: 'background', type: 'stop' }).catch(() => {});
   }
   texts = 'checking';
+  if (mailOn) mail = 'checking';
   showConsent();
   if (yes) {
-    setStep('#step-gmail', 'checking', 'Checking…');
-    checkGmail();
-    if (!textsSkipped) checkTexts();
+    if (!gmailSkipped) {
+      setStep('#step-gmail', 'checking', 'Checking…');
+      checkGmail();
+    }
+    showMail();
+    checkHelper();
   }
 }
 
-// --- 3. Signed in to Gmail? ---
+// --- 3. Signed in to Gmail? (On a Mac, the Mail app can take Gmail's place: see below.) ---
 let account = 0;
+let gmailOk = false;
+let gmailSkipped = false;
+const emailDone = () => (gmailSkipped ? mail === 'ready' : gmailOk);
+
 async function checkGmail() {
-  if (!consent) return;
+  if (!consent || gmailSkipped) return;
+  let view;
   try {
     const address = await fetchAccount(feedUrl(account), AbortSignal.timeout(8000));
-    done.gmail = true;
-    setStep('#step-gmail', 'done', `Connected to ${address ?? 'Gmail'}.`);
+    gmailOk = true;
+    view = ['done', `Connected to ${address ?? 'Gmail'}.`];
   } catch (e) {
-    done.gmail = false;
-    if (e instanceof SignedOutError) setStep('#step-gmail', 'todo', "You're not signed in to Gmail in this Chrome yet.");
-    else setStep('#step-gmail', 'problem', "Can't reach Gmail right now. Check your internet connection.");
+    gmailOk = false;
+    if (e instanceof SignedOutError) view = ['todo', "You're not signed in to Gmail in this Chrome yet."];
+    else view = ['problem', "Can't reach Gmail right now. Check your internet connection."];
   }
+  if (gmailSkipped) return; // skipped while Gmail was being asked
+  done.email = emailDone();
+  setStep('#step-gmail', ...view);
+  showGmailSkip();
 }
 
-// --- 4. Text messages (Mac only, optional) ---
+const showGmailSkip = () => {
+  $('#skip-gmail').textContent = gmailSkipped
+    ? 'Use Gmail after all'
+    : gmailOk
+      ? 'Not the email you use? Use the Mail app instead'
+      : 'No Gmail? Use the Mail app instead';
+};
+
+// The Mail app is the fallback for email that isn't Gmail: picking it skips Gmail, and its step
+// only shows up then. Going back to Gmail switches the Mail app off again.
+async function useMailApp(yes) {
+  gmailSkipped = yes;
+  mailOn = yes;
+  gmailOk = false;
+  mail = yes ? 'checking' : 'off';
+  await chrome.storage.local.set({ gmailSkipped: yes, mailApp: yes });
+  $('#step-mail').hidden = !yes;
+  $('#reads-mail').hidden = !yes;
+  renumber();
+  done.email = emailDone();
+  showGmailSkip();
+  if (yes) setStep('#step-gmail', 'skipped', 'Skipped. Pluck reads the Mail app instead.');
+  else if (!consent) setStep('#step-gmail', 'waiting', 'Waiting for your OK above.');
+  else {
+    setStep('#step-gmail', 'checking', 'Checking…');
+    checkGmail();
+  }
+  showMail();
+  if (yes) checkHelper();
+}
+
+// --- The helper on this Mac, which reads the Mail app and your texts ---
 let texts = 'checking';
 let textsSkipped = false;
+let mail = 'off'; // 'off', 'checking', 'ready', or what's missing
+let mailOn = false;
 
-// Starts the helper, waits for its first answer, and closes it. It asks for texts from an
-// hour in the future, so it never reads any messages.
-function askHelper() {
+// Starts the helper, waits for its answers, and closes it. It asks for texts and emails from an
+// hour in the future, so it never reads any messages. `want` says what to ask about: { texts, mail }.
+function askHelper(want) {
   return new Promise((resolve) => {
     let port;
     try {
       port = chrome.runtime.connectNative('com.pluck.messages');
     } catch {
-      return resolve({ state: 'missing' });
+      return resolve({ texts: 'missing', mail: 'missing' });
     }
+    const got = { texts: want.texts ? null : 'not asked', mail: want.mail ? null : 'not asked', path: null };
     let settled = false;
-    const end = (result) => {
+    const end = (rest) => {
       if (settled) return;
       settled = true;
       try {
         port.disconnect();
       } catch {}
-      resolve(result);
+      resolve({ texts: got.texts ?? rest, mail: got.mail ?? rest, path: got.path });
     };
     port.onMessage.addListener((m) => {
-      if (m.type === 'ready') end({ state: 'ready', path: m.path });
-      else if (m.type === 'error') end({ state: m.code === 'no-db' ? 'no-db' : 'no-access', path: m.path });
+      got.path = m.path ?? got.path;
+      if (m.type === 'ready' || m.type === 'error') {
+        got.texts ??= m.type === 'ready' ? 'ready' : m.code === 'no-db' ? 'no-db' : 'no-access';
+        if (m.v == null) got.mail ??= 'old'; // a helper from before Pluck could read the Mail app
+      } else if (m.type === 'mail-ready') got.mail ??= 'ready';
+      else if (m.type === 'mail-error') got.mail ??= ['no-db', 'unsupported'].includes(m.code) ? m.code : 'no-access';
+      if (got.texts && got.mail) end();
     });
     port.onDisconnect.addListener(() => {
       const error = chrome.runtime.lastError?.message ?? '';
-      end({ state: /not found|forbidden|access/i.test(error) ? 'missing' : 'stopped' });
+      end(/not found|forbidden|access/i.test(error) ? 'missing' : 'stopped');
     });
-    port.postMessage({ type: 'watch', since: Date.now() + 60 * 60 * 1000 });
-    setTimeout(() => end({ state: 'stopped' }), 5000);
+    port.postMessage({ type: 'watch', since: Date.now() + 60 * 60 * 1000, texts: want.texts, mail: want.mail });
+    setTimeout(() => end('stopped'), 5000);
   });
 }
 
-async function checkTexts() {
-  if (!consent || textsSkipped || texts === 'ready') return;
-  const { state, path } = await askHelper();
+// Asks the helper about whatever isn't connected yet: your texts, the Mail app, or both.
+async function checkHelper() {
+  if (!consent) return;
+  const want = { texts: !textsSkipped && texts !== 'ready', mail: mailOn && mail !== 'ready' };
+  if (!want.texts && !want.mail) return;
+  const answer = await askHelper(want);
+  if (answer.path) for (const id of ['#helper-path', '#mail-helper-path']) $(id).textContent = answer.path;
+  if (want.texts && consent && !textsSkipped) showTexts(answer.texts);
+  if (want.mail && consent && mailOn) {
+    mail = answer.mail;
+    showMail();
+  }
+}
+
+// --- 4. The Mail app (Mac only): only there when you use it instead of Gmail ---
+function showMail() {
+  const step = $('#step-mail');
+  done.email = emailDone();
+  if (step.hidden) return;
+  if (!consent) {
+    step.dataset.need = '';
+    return setStep('#step-mail', 'waiting', 'Waiting for your OK above.');
+  }
+  step.dataset.need = mail === 'stopped' ? 'missing' : mail;
+  const view = {
+    checking: ['checking', 'Checking…'],
+    ready: ['done', 'Mail app connected.'],
+    missing: ['todo', 'One thing left: the helper.'],
+    old: ['problem', 'The helper on your Mac needs an update first.'],
+    'no-access': ['problem', 'Almost there: macOS needs your OK.'],
+    'no-db': ['problem', 'The Mail app has no email on this Mac yet.'],
+    unsupported: ['problem', "Pluck can't read this version of the Mail app yet."],
+    stopped: ['problem', "The helper didn't answer. Run the install command again:"],
+  }[mail];
+  setStep('#step-mail', ...view);
+}
+
+// --- 5. Text messages (Mac only, optional) ---
+function showTexts(state) {
   texts = state;
-  if (path) $('#helper-path').textContent = path;
   const step = $('#step-texts');
   step.dataset.need = state === 'stopped' ? 'missing' : state;
   const view = {
@@ -172,11 +263,11 @@ async function setTextsSkipped(skip) {
   else {
     texts = 'checking';
     setStep('#step-texts', 'checking', 'Checking…');
-    checkTexts();
+    checkHelper();
   }
 }
 
-// --- 5. Try it ---
+// --- 6. Try it ---
 let pasteKey = '⌘V';
 async function demo() {
   const button = $('#demo');
@@ -267,6 +358,7 @@ const actions = {
     location.href = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
   },
   'skip-texts': () => setTextsSkipped(!textsSkipped),
+  'skip-gmail': () => useMailApp(!gmailSkipped),
   consent: () => setConsent(true),
   revoke: () => setConsent(false),
   finish: () => {
@@ -305,38 +397,45 @@ $('#account-index').addEventListener('change', async (e) => {
 (async () => {
   const [{ os }, saved, commands] = await Promise.all([
     chrome.runtime.getPlatformInfo(),
-    chrome.storage.local.get(['account', 'textsSkipped', 'consent']),
+    chrome.storage.local.get(['account', 'textsSkipped', 'consent', 'gmailSkipped', 'mailApp']),
     chrome.commands.getAll(),
   ]);
   account = saved.account ?? 0;
   consent = Boolean(saved.consent);
   $('#account-index').value = String(account);
-  $('#install-cmd').textContent = INSTALL_CMD;
+  for (const id of ['#install-cmd', '#mail-install-cmd', '#mail-update-cmd']) $(id).textContent = INSTALL_CMD;
   pasteKey = os === 'mac' ? '⌘V' : 'Ctrl+V';
   const shortcut = commands.find((c) => c.name === 'start-watching')?.shortcut;
   if (shortcut) $('#shortcut-hint').textContent = `(or press ${shortcut}) `;
 
   showTrusted();
   showLock();
-  if (os === 'mac') $('#step-texts').hidden = false;
+  if (os === 'mac') {
+    // Texts and the Mail app are read by a helper that only exists for the Mac.
+    for (const el of document.querySelectorAll('#step-texts, .mac-only')) el.hidden = false;
+  }
   renumber();
   showConsent();
+  // The Mail app takes Gmail's place or is off: one switch, kept as two settings for the watcher.
+  if (os === 'mac' && saved.gmailSkipped) await useMailApp(true);
+  else if (saved.mailApp || saved.gmailSkipped) await chrome.storage.local.set({ gmailSkipped: false, mailApp: false });
   keepChecking(checkPin, () => (done.pin ? 10000 : 1500));
   // Once Gmail is connected there's nothing left to ask it, until you come back to this page.
-  keepChecking(async () => done.gmail || checkGmail(), () => 3000);
+  keepChecking(async () => gmailOk || checkGmail(), () => 3000);
   document.addEventListener('visibilitychange', () => document.hidden || checkGmail());
 
   if (os === 'mac') {
     if (saved.textsSkipped) await setTextsSkipped(true);
-    keepChecking(checkTexts, () => 2500);
+    keepChecking(checkHelper, () => 2500);
     if (location.hash === '#texts') {
       if (textsSkipped) await setTextsSkipped(false);
       $('#step-texts').scrollIntoView({ block: 'center' });
     }
+    if (location.hash === '#mail') $(gmailSkipped ? '#step-mail' : '#step-gmail').scrollIntoView({ block: 'center' });
   }
 })();
 
-// Numbers the steps that are shown (texts only appear on a Mac).
+// Numbers the steps that are shown (texts only appear on a Mac, the Mail app only when you use it).
 function renumber() {
   let n = 1;
   for (const step of document.querySelectorAll('.step:not(.extra)')) {

@@ -51,6 +51,7 @@
         <p>To catch a code, Pluck needs to look at:</p>
         <ul class="reads">
           <li><b>Your Gmail.</b> The sender, subject and preview of new emails, and the email itself when the code is hidden inside.</li>
+          <li id="reads-mail" hidden><b>The Mail app</b> on this Mac. The sender, subject and preview of new emails in every account there, and the email itself when the code is hidden inside.</li>
           <li><b>Your texts,</b> if you set them up below. The newest incoming texts, from the Messages app on this Mac.</li>
           <li><b>The page you're on.</b> Its text, to see where the code was sent and to find the code field.</li>
         </ul>
@@ -77,12 +78,56 @@
           <option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option><option value="4">5</option>
         </select>
       </label>
+      <button class="link mac-only" id="skip-gmail" data-action="skip-gmail" hidden>No Gmail? Use the Mail app instead</button>
     </div>
   </section>
 
-  <!-- 4. Texts (Mac only) -->
-  <section class="step optional" id="step-texts" data-state="checking" hidden>
+  <!-- 4. The Mail app (Mac only): the fallback for email that isn't Gmail. Only shown once you
+       pick it in the Gmail step, and then it takes Gmail's place. -->
+  <section class="step" id="step-mail" data-state="checking" hidden>
     <div class="badge"><span class="num">4</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <div class="body">
+      <h2>Connect the Mail app <span class="tag">Instead of Gmail</span></h2>
+      <p class="status" id="mail-status">Checking…</p>
+
+      <div class="todo" data-when="missing">
+        <p>This needs a small helper on your Mac. Open <b>Terminal</b>, paste this, and press Return:</p>
+        <div class="cmd"><code id="mail-install-cmd"></code><button class="copy" data-copy="mail-install-cmd">Copy</button></div>
+      </div>
+
+      <div class="todo" data-when="old">
+        <p>The helper on your Mac is from before Pluck could read the Mail app. To update it, open <b>Terminal</b>, paste this, and press Return:</p>
+        <div class="cmd"><code id="mail-update-cmd"></code><button class="copy" data-copy="mail-update-cmd">Copy</button></div>
+      </div>
+
+      <div class="todo" data-when="no-access">
+        <p>macOS needs your OK before Pluck may read the Mail app. It's a one-time step:</p>
+        <ol class="mini">
+          <li><button class="primary small" data-action="fda">Open Full Disk Access</button></li>
+          <li>Click the <b>+</b> button below the list (enter your password if asked).</li>
+          <li>Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>, paste this, and press Return:
+            <div class="cmd"><code id="mail-helper-path">~/Pluck/helper/pluck-messages</code><button class="copy" data-copy="mail-helper-path">Copy</button></div>
+          </li>
+          <li>Click <b>Open</b>. <b>pluck-messages</b> shows up in the list, switched on.</li>
+        </ol>
+        <p class="hint">Only this small helper gets access, not Chrome. Is <b>pluck-messages</b> in the list already? Select it, click <b>−</b>, and add it again.</p>
+      </div>
+
+      <div class="todo" data-when="no-db">
+        <p>The Mail app has no email on this Mac yet. Open <b>Mail</b>, add your email account there, and come back.</p>
+      </div>
+
+      <div class="todo" data-when="unsupported">
+        <p>This version of the Mail app keeps its email in a way Pluck doesn't know yet. Please <a href="https://github.com/germanndarian/pluck/issues" target="_blank" rel="noopener">report it</a>, with your macOS version.</p>
+      </div>
+
+      <p class="hint done-only">Pluck catches codes from every account in the Mail app: Bluewin, iCloud, Outlook, GMX and the rest. Keep <b>Mail</b> open when you ask a site for a code, so the email can come in.</p>
+    </div>
+  </section>
+
+  <!-- 5. Texts (Mac only) -->
+  <section class="step optional" id="step-texts" data-state="checking" hidden>
+    <div class="badge"><span class="num">5</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <div class="body">
       <h2>Catch codes sent by text <span class="tag">Optional · Mac + iPhone</span></h2>
       <p class="status" id="texts-status">Checking…</p>
@@ -114,9 +159,9 @@
     </div>
   </section>
 
-  <!-- 5. Try it -->
+  <!-- 6. Try it -->
   <section class="step try" id="step-try" data-state="todo">
-    <div class="badge"><span class="num">5</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <div class="badge"><span class="num">6</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <div class="body">
       <h2>Try it</h2>
       <p class="status">See what happens when a code comes in. This is only a demo; nothing is sent anywhere.</p>

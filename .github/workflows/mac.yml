@@ -9,6 +9,7 @@ on:
       - install.sh
       - dev/helper.test.mjs
       - dev/fake-messages.swift
+      - dev/fake-mail.mjs
       - .github/workflows/mac.yml
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - install.sh
       - dev/helper.test.mjs
       - dev/fake-messages.swift
+      - dev/fake-mail.mjs
       - .github/workflows/mac.yml
   workflow_dispatch:
 
@@ -28,7 +30,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Messages helper (on a throwaway database)
+      - name: Messages helper (on a throwaway Messages database and Mail folder)
         run: node --test dev/helper.test.mjs
       - name: Installer
         run: |

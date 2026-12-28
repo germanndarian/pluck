@@ -5,7 +5,7 @@
 #
 # What it does:
 #   1. Puts Pluck in ~/Pluck (or updates it there).
-#   2. Adds the small Messages helper, so Pluck can catch codes sent by text.
+#   2. Adds the small Messages helper, so Pluck can catch codes sent by text and read the Mail app.
 #   3. Tells your Chromium browsers (Chrome, Brave, Edge, Arc…) where that helper is.
 #   4. Opens Chrome's extensions page and shows you the last three clicks.
 # It doesn't change anything else on your Mac, and needs no password.
@@ -28,8 +28,8 @@ main() {
   local store_id="jaeekghajdblpjgfnhdadpnacinacckc" # Pluck in the Chrome Web Store
   # Downloads come from this one release, and the Messages helper has to match this SHA-256
   # before it's installed. Making a release? Update both lines (see the README).
-  local release="v1.3.0"
-  local helper_sha256="51027e365201d1e730ebc03ae9d45ad956746210979e5913ca23970d51096ae7"
+  local release="v1.4.0"
+  local helper_sha256="beb79588de5335965998dd35277d4a2c476b21b4a1db555458006461ebbd3a6e"
   local dest="${PLUCK_DIR:-$HOME/Pluck}"
   local no_open="${PLUCK_NO_OPEN:-}"
   local helper_only=""
@@ -96,7 +96,7 @@ main() {
   # The Messages helper, fetched before anything on this Mac changes. From a copy of the repo on a
   # Mac with Xcode it's built from that copy. Otherwise it's downloaded from the release and has to
   # match its SHA-256: if it doesn't, the installer stops and installs nothing.
-  step "Getting the Messages helper (for codes sent by text)…"
+  step "Getting the Messages helper (for codes sent by text, and for the Mail app)…"
   local new_helper=""
   if [[ -n "$local_mode" ]] && command -v swiftc >/dev/null 2>&1 \
      && bash "$src/helper/build.sh" "$work/pluck-messages" >/dev/null 2>&1; then
@@ -128,7 +128,7 @@ main() {
   elif [[ -x "$helper" ]]; then
     note "Couldn't download a new Messages helper, so the one you have stays."
   else
-    note "Couldn't get the Messages helper. Email codes work anyway; run this again later for texts."
+    note "Couldn't get the Messages helper. Gmail codes work anyway; run this again later for texts and the Mail app."
   fi
 
   # 3. Tell every installed Chromium browser where the helper is.
@@ -153,7 +153,7 @@ main() {
 
   # 4. What's left: three clicks in Chrome (or nothing, with --helper-only).
   if [[ -n "$helper_only" ]]; then
-    printf "\n  %sDone.%s Go back to Pluck's welcome page in Chrome: the texts step ticks itself off.\n\n" "$b" "$x"
+    printf "\n  %sDone.%s Go back to Pluck's welcome page in Chrome: the steps for texts and the Mail app tick themselves off.\n\n" "$b" "$x"
     return 0
   fi
   if [[ -n "$updating" ]]; then
