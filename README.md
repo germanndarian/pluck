@@ -6,7 +6,7 @@
 
 ### Verification codes, caught mid-air.
 
-Pluck watches your Gmail and your texts for that *"your code is 482913"* message.<br>
+Pluck watches your email and your texts for that *"your code is 482913"* message.<br>
 The moment it lands, Pluck types the code into the page and copies it for you.
 
 <br>
@@ -62,9 +62,13 @@ You know it. The site says *"we sent you a code"*. You switch to Gmail and wait.
     </td>
   </tr>
   <tr>
-    <td colspan="2" valign="top">
+    <td valign="top">
       <h3>🛡️ Won't fall for fake sites</h3>
       Pluck only types a code into the site that sent it. On a look-alike login page it holds the code back and warns you, so a fake site can't use Pluck to get past your two-step login.
+    </td>
+    <td valign="top">
+      <h3>📬 Not only Gmail</h3>
+      No Gmail? On a Mac, Pluck can read the <b>Mail</b> app instead. Bluewin, iCloud, Outlook, GMX: any account you've set up in Mail works.
     </td>
   </tr>
 </table>
@@ -97,6 +101,12 @@ curl -fsSL https://raw.githubusercontent.com/germanndarian/pluck/main/install.sh
 
 The welcome page then shows the one-time macOS OK it needs (Full Disk Access, for the helper only, not Chrome) and ticks it off.
 
+### Email that isn't Gmail, on a Mac
+
+Gmail needs nothing but the login already in your browser, so that's what Pluck uses by default. Is your address at Bluewin, iCloud, Outlook, GMX or anywhere else? Add the account to the **Mail** app on your Mac, then click **No Gmail? Use the Mail app instead** in the Gmail step of Pluck's welcome page. Pluck then catches codes from every account in Mail, through the same small helper as for texts (the command above) and the same one-time macOS OK. Nothing else to set up.
+
+Keep Mail open when you ask a site for a code, so the email can come in.
+
 <details>
 <summary><b>Install from the source instead</b></summary>
 <br>
@@ -116,7 +126,7 @@ Chrome then opens its extensions page. Switch on **Developer mode** (top right),
 3. Click **Load unpacked** and pick the unzipped folder.
 4. Follow the welcome page.
 
-Email codes work everywhere. Codes sent by text need a Mac.
+Gmail codes work everywhere. Codes sent by text, and email from the Mail app, need a Mac.
 </details>
 
 <br>
@@ -140,7 +150,7 @@ Email codes work everywhere. Codes sent by text need a Mac.
 ```mermaid
 flowchart TD
     A(["You click Pluck"]) --> B{"What does the page say?"}
-    B -->|"check your email"| C["📧 Gmail, every second"]
+    B -->|"check your email"| C["📧 Gmail or the Mail app"]
     B -->|"we texted you"| D["💬 Messages on your Mac"]
     B -->|"can't tell"| E["📧 + 💬 both"]
     C --> F(["Code found"])
@@ -152,6 +162,7 @@ flowchart TD
 ```
 
 - **Email.** Pluck reads Gmail's own inbox feed (the one behind Gmail's unread counter), using the login already in your browser. It checks the Primary and Updates tabs every second. Sometimes the code is hidden from the preview line. Then Pluck opens that one email in a background tab for a moment, reads the code and closes the tab again.
+- **The Mail app.** If you use it instead of Gmail, the helper below also reads the index the Mail app keeps on your Mac: the sender, subject and preview of emails that arrive while Pluck is watching, for every account in Mail. When a preview hides the code, it reads that one email's file. It's the fallback for people without Gmail: the Mail app takes Gmail's place, and Gmail is then left alone.
 - **Texts.** A tiny helper reads new incoming texts from the Messages database on your Mac. Your browser starts it only while Pluck is watching, and it never sends, changes or deletes anything. macOS asks you to allow it once, under Full Disk Access. Only the helper gets that access, never your browser.
 - **Filling in.** Pluck finds the code field: fields marked as one-time codes, rows of digit boxes, and fields labelled *code*, *OTP*, *PIN* and similar. It types the code the way a keyboard would, so the site notices. Pages without a clear code field are left alone.
 - **Finding the code.** Pluck understands English, German, French, Italian and Spanish wording. It skips order numbers, prices, dates, phone numbers and promo codes.
@@ -186,7 +197,7 @@ You can see and remove the sites you trusted on the welcome page (Pluck popup �
 | **Lock it if you like** | Switch on **Check it's me** on the welcome page, and Pluck asks for Touch ID or Windows Hello before it starts, at most once every 30 minutes. Your computer does the check; Pluck never sees your fingerprint or password. |
 | **Only fresh messages** | Only messages from the last two minutes count. Older ones are ignored. |
 | **Checked downloads** | The Mac installer only installs the Messages helper if it matches the checksum written into the installer. Anything else stops it before it changes your Mac. |
-| **Every line is readable** | It's a few hundred lines of plain JavaScript and one small Swift file. Start with [`background.js`](background.js), and [`site.js`](site.js) for the site check. |
+| **Every line is readable** | It's plain JavaScript and one Swift file. Start with [`background.js`](background.js), and [`site.js`](site.js) for the site check. |
 
 The privacy policy ([on the website](https://dariangermann.com/pluck/privacy/), or [PRIVACY.md](PRIVACY.md) here) lists exactly what Pluck reads, what it keeps, and why it needs each permission.
 
@@ -210,6 +221,18 @@ Pluck uses the Gmail account signed in to the same Chrome profile. Click <b>Sign
 <summary><b>I have more than one Gmail account</b></summary>
 <br>
 Pick the account to watch on the welcome page or at the bottom of Pluck's popup. 1 is the account you signed into first.
+</details>
+
+<details>
+<summary><b>My email isn't Gmail (Bluewin, iCloud, Outlook, GMX…)</b></summary>
+<br>
+On a Mac, set the account up in the <b>Mail</b> app, then open Pluck's welcome page (Pluck popup → ⚙) and click <b>No Gmail? Use the Mail app instead</b> in the Gmail step. A step for the Mail app appears and shows what's missing, if anything: the helper, or the one-time Full Disk Access OK. <b>Use Gmail after all</b> takes you back. On Windows and Linux, Pluck reads Gmail only.
+</details>
+
+<details>
+<summary><b>Codes from the Mail app are slow, or don't show up</b></summary>
+<br>
+Pluck sees an email the moment the Mail app has it, so Mail has to be open and has to fetch it. If codes take long, click the envelope button in Mail to fetch new mail, and check <b>Mail → Settings → General → Check for new messages</b> is set to <b>Automatically</b>. Emails in Junk are never read.
 </details>
 
 <details>
@@ -259,7 +282,7 @@ It's the feed Gmail has served for years to power unread-mail counters. Google d
 
 ```
 manifest.json, *.js, *.html, *.css, icons/   the extension (Manifest V3, no dependencies, no build step)
-helper/      the Messages helper for macOS (one Swift file) and its build script
+helper/      the helper for macOS, which reads Messages and the Mail app (one Swift file), and its build script
 dev/         tests, screenshot and icon tooling, the Chrome Web Store build
 docs/        the README's pictures
 install.sh   the Mac installer
@@ -268,14 +291,14 @@ install.sh   the Mac installer
 The repository folder *is* the extension, so you can load it in Chrome as it is.
 
 ```bash
-node --test dev/*.test.mjs         # code finding, page reading, site check, lock, Messages helper (on a throwaway database)
-cd dev && npm install && npm run e2e   # the real extension in Chromium, against a fake Gmail and fake Messages
+node --test dev/*.test.mjs         # code finding, page reading, site check, lock, the helper (on a throwaway Messages database and Mail folder)
+cd dev && npm install && npm run e2e   # the real extension in Chromium, against a fake Gmail, fake Messages and a fake Mail app
 cd dev && npm run store                # the zip to upload to the Chrome Web Store, in dist/
 ```
 
-**Making a release:** raise `version` in `manifest.json`, rebuild the helper with `helper/build.sh` if its code changed, and publish a GitHub release `vX.Y.Z` with `Pluck.zip` and `pluck-messages`. Then set `release` and `helper_sha256` in `install.sh` to that release and `shasum -a 256` of its `pluck-messages`, and push. The commands on dariangermann.com/pluck point to one exact commit of `install.sh`, so move them to the new commit too.
+**Making a release:** raise `version` in `manifest.json`. If the helper's code changed, build it with `helper/build.sh`, set `release` and `helper_sha256` in `install.sh` to the new version and to `shasum -a 256` of the build, and commit. Then set `INSTALL_COMMIT` in `welcome.js` to that commit, so the welcome page's command installs the new helper, and commit again. Publish a GitHub release `vX.Y.Z` at that second commit, with `Pluck.zip` and the `pluck-messages` you built. The commands on dariangermann.com/pluck point to one exact commit of `install.sh` too, so move them to the same one.
 
-The end-to-end test loads the real extension, serves a fake Gmail over HTTPS and points the helper at a throwaway Messages database. It runs over 60 checks: speed, auto-fill, texts, the site check, the lock, the welcome page, and what happens when things go wrong.
+The end-to-end test loads the real extension, serves a fake Gmail over HTTPS and points the helper at a throwaway Messages database and a throwaway Mail folder. It runs over 80 checks: speed, auto-fill, texts, the Mail app, the site check, the lock, the welcome page, and what happens when things go wrong. It needs Playwright's Chromium once: `npx playwright install chromium`.
 
 <br>
 

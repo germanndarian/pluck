@@ -185,13 +185,17 @@ export function showToast(p) {
     body.append(title, code, meta());
   } else {
     title.append(el('span', null, 'Code email arrived'));
-    const meta = el('div', 'meta');
-    const open = el('a', null, 'Open email →');
-    open.href = p.link;
-    open.target = '_blank';
-    open.rel = 'noopener noreferrer';
-    meta.append(open);
-    body.append(title, el('div', 'note', `Couldn’t find the code in ${p.from}’s email.`), meta);
+    body.append(title, el('div', 'note', `Couldn’t find the code in ${p.from}’s email.${p.link ? '' : ' Have a look in the Mail app.'}`));
+    if (p.link) {
+      // An email from the Mail app has no link to open.
+      const meta = el('div', 'meta');
+      const open = el('a', null, 'Open email →');
+      open.href = p.link;
+      open.target = '_blank';
+      open.rel = 'noopener noreferrer';
+      meta.append(open);
+      body.append(meta);
+    }
   }
 
   const close = el('button', 'close');

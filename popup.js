@@ -4,6 +4,8 @@ import { isLocked } from './lock.js';
 const WATCH_MS = 3 * 60 * 1000;
 const KEEP_RESULT_MS = 20 * 1000; // reopening the popup within 20s shows the last code instead of restarting
 
+const MAIL_BROKEN = ['missing', 'old', 'no-access', 'no-db', 'unsupported', 'stopped'];
+
 const $ = (sel) => document.querySelector(sel);
 const send = (type) => chrome.runtime.sendMessage({ to: 'background', type });
 let state = { status: 'idle' };
@@ -32,11 +34,19 @@ function render() {
         ? "Pluck's Messages helper needs Full Disk Access, so your email is watched instead."
         : "Text messages aren't set up yet, so your email is watched instead."
       : null;
-  const problem = state.problem ?? textsProblem;
+  // The Mail app is switched on but can't be read (helper missing or too old, no Full Disk Access…).
+  const mailBroken = MAIL_BROKEN.includes(state.mail);
+  const mailProblem = mailBroken
+    ? state.gmail
+      ? "The Mail app can't be read yet, so only Gmail is watched."
+      : "The Mail app can't be read yet."
+    : null;
+  const problem = state.problem ?? textsProblem ?? mailProblem;
   $('#problem').hidden = !problem;
   $('#problem').textContent = problem ?? '';
   $('#setup-texts').hidden = !textsBroken;
   $('#setup-texts').textContent = state.sms === 'no-access' ? 'Fix text messages' : 'Set up text messages';
+  $('#setup-mail').hidden = !mailBroken;
   const note = state.reading
     ? `Opening ${state.reading}'s email to read the code…`
     : state.unreadable
@@ -71,7 +81,15 @@ function render() {
     if (!state.copied) copy(); // the background copy failed; the popup has focus, so try here
   }
   if (state.status === 'nocode' && hit) {
-    $('#nocode-meta').textContent = `Pluck couldn't find the code in ${hit.from}'s email.`;
+    // An email from the Mail app has no link to open; it's waiting in the Mail app.
+    const inMail = hit.source === 'mail';
+    $('#nocode-meta').textContent = `Pluck couldn't find the code in ${hit.from}'s email.${inMail ? ' Have a look in the Mail app.' : ''}`;
+    $('#open-email').hidden = inMail;
+  }
+  if (state.status === 'nosource') {
+    $('#nosource-meta').textContent = MAIL_BROKEN.includes(state.mail)
+      ? "Pluck can't read the Mail app yet. Setup shows what's missing."
+      : 'Connect your email in setup, and Pluck can catch your codes.';
   }
   tick();
 }
@@ -110,6 +128,7 @@ const actions = {
   gmail: () => chrome.tabs.create({ url: `https://mail.google.com/mail/u/${$('#account-index').value}/` }),
   shortcuts: () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }),
   setup: () => chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html#texts') }),
+  'setup-mail': () => chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html#mail') }),
   welcome: () => chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') }),
   trust: () => chrome.runtime.sendMessage({ to: 'background', type: 'trust' }),
 };
@@ -129,6 +148,11 @@ $('#account-index').addEventListener('change', async (e) => {
   startWatching();
 });
 
+// Gmail skipped or taken back on the welcome page while the popup is open.
+chrome.storage.local.onChanged.addListener((changes) => {
+  if (changes.gmailSkipped) $('#account-picker').hidden = Boolean(changes.gmailSkipped.newValue);
+});
+
 chrome.storage.session.onChanged.addListener((changes) => {
   if (!changes.state) return;
   state = changes.state.newValue ?? { status: 'idle' };
@@ -136,12 +160,13 @@ chrome.storage.session.onChanged.addListener((changes) => {
 });
 
 async function init() {
-  const [{ state: saved }, { account = 0, autofill = true, consent }, commands] = await Promise.all([
+  const [{ state: saved }, { account = 0, autofill = true, consent, gmailSkipped = false }, commands] = await Promise.all([
     chrome.storage.session.get('state'),
-    chrome.storage.local.get(['account', 'autofill', 'consent']),
+    chrome.storage.local.get(['account', 'autofill', 'consent', 'gmailSkipped']),
     chrome.commands.getAll(),
   ]);
   $('#account-index').value = String(account);
+  $('#account-picker').hidden = gmailSkipped; // it picks the Gmail account, and Gmail isn't watched
   $('#autofill').checked = autofill;
 
   const shortcut = commands.find((c) => c.name === 'start-watching')?.shortcut;

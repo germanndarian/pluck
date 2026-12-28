@@ -1,5 +1,6 @@
 // End-to-end test: loads the real extension in Chromium and points mail.google.com at a
-// local fake Gmail that serves the same Atom feed format. Run: node dev/e2e.mjs
+// local fake Gmail that serves the same Atom feed format. The helper reads a throwaway Messages
+// database and a throwaway Mail folder. Run: node dev/e2e.mjs
 //
 // One difference from real use: the test copy of the extension may also open https://site.test,
 // because a test can't click the toolbar button (which is what normally grants access to the tab).
@@ -11,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserPath } from './browser.mjs';
+import { addMail, initMail } from './fake-mail.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const shots = path.join(here, 'shots');
@@ -37,12 +39,29 @@ execFileSync('swiftc', ['-O', '-suppress-warnings', path.join(root, 'helper', 'm
 execFileSync('swiftc', ['-O', '-suppress-warnings', path.join(here, 'fake-messages.swift'), '-o', fakeTool]);
 execFileSync(fakeTool, [chatDb, 'init']);
 const text = (from, body) => execFileSync(fakeTool, [chatDb, 'add', from, body]);
+// Fake Mail app: the same helper, pointed at a throwaway Mail folder.
+const mailDir = path.join(tmp, 'Mail');
+initMail(mailDir);
+const mailIn = (message) => addMail(mailDir, message);
 const wrapper = path.join(tmp, 'helper.sh');
-fs.writeFileSync(wrapper, `#!/bin/sh\nexport PLUCK_CHAT_DB="${chatDb}"\nexec "${helperBin}" "$@"\n`, { mode: 0o755 });
+fs.writeFileSync(wrapper, `#!/bin/sh\nexport PLUCK_CHAT_DB="${chatDb}"\nexport PLUCK_MAIL_DIR="${mailDir}"\nexec "${helperBin}" "$@"\n`, { mode: 0o755 });
 const lockedDir = path.join(tmp, 'locked');
 fs.mkdirSync(lockedDir, { mode: 0o000 }); // like ~/Library/Messages without Full Disk Access
 const lockedWrapper = path.join(tmp, 'helper-locked.sh');
-fs.writeFileSync(lockedWrapper, `#!/bin/sh\nexport PLUCK_CHAT_DB="${lockedDir}/chat.db"\nexec "${helperBin}" "$@"\n`, { mode: 0o755 });
+fs.writeFileSync(lockedWrapper, `#!/bin/sh\nexport PLUCK_CHAT_DB="${lockedDir}/chat.db"\nexport PLUCK_MAIL_DIR="${lockedDir}/Mail"\nexec "${helperBin}" "$@"\n`, { mode: 0o755 });
+// A stand-in for the helper from before Pluck could read the Mail app: it answers about texts
+// only, and doesn't say which version it is.
+const oldHelper = path.join(tmp, 'old-helper.mjs');
+fs.writeFileSync(oldHelper, `process.stdin.once('data', () => {
+  const json = Buffer.from(JSON.stringify({ type: 'ready', path: '${helperBin}' }));
+  const header = Buffer.alloc(4);
+  header.writeUInt32LE(json.length);
+  process.stdout.write(Buffer.concat([header, json]));
+});
+process.stdin.on('end', () => process.exit(0));
+`);
+const oldWrapper = path.join(tmp, 'helper-old.sh');
+fs.writeFileSync(oldWrapper, `#!/bin/sh\nexec "${process.execPath}" "${oldHelper}"\n`, { mode: 0o755 });
 const hostDir = path.join(tmp, 'profile', 'NativeMessagingHosts'); // Chrome reads helpers from here too
 const hostFile = path.join(hostDir, 'com.pluck.messages.json');
 const extId = 'lhfcjmeiekjabacidebgfmmnbofoknah';
@@ -470,7 +489,115 @@ try {
   check('welcome: "Forget" takes a trusted site back', !(await trusted()).includes('site.test|texts'));
   await welcome.close();
 
-  // 10. Signed out of Gmail (on an email page, so texts aren't watched).
+  // 10. The Mail app, the fallback for email that isn't Gmail: its step only shows up once you pick it
+  // in the Gmail step, and then it takes Gmail's place.
+  const mailSetup = await context.newPage();
+  await mailSetup.setViewportSize({ width: 900, height: 1000 });
+  await mailSetup.goto(`chrome-extension://${extId}/welcome.html#mail`);
+  const mailStep = () => mailSetup.evaluate(() => {
+    const step = document.querySelector('#step-mail');
+    return `${step.dataset.state}|${step.dataset.need}|${document.querySelector('#mail-status').textContent}`;
+  });
+  const mailNeeds = (need) => mailSetup.waitForFunction((n) => document.querySelector('#step-mail').dataset.need === n, need, { timeout: 8000 });
+  const mailDone = () => mailSetup.waitForFunction(() => document.querySelector('#step-mail').dataset.state === 'done', null, { timeout: 8000 });
+  const settings = () => popup.evaluate(() => chrome.storage.local.get(['mailApp', 'gmailSkipped']));
+  await mailSetup.waitForFunction(() => document.querySelector('#step-gmail').dataset.state === 'done', null, { timeout: 8000 });
+  const inReadsList = () => mailSetup.$eval('#reads-mail', (li) => !li.hidden); // in the list of what Pluck reads, under "Give Pluck your OK"
+  const numbers = () => mailSetup.$$eval('.step:not(.extra):not([hidden]) .num', (nums) => nums.map((n) => n.textContent).join(''));
+  check('Mail app: with Gmail connected, there is no Mail step at all', (await mailSetup.isHidden('#step-mail')) && (await inReadsList()) === false && (await numbers()) === '12345', await numbers());
+  check('Mail app: the Gmail step has a quiet way to it', (await mailSetup.textContent('#skip-gmail')) === 'Not the email you use? Use the Mail app instead');
+  await mailSetup.evaluate(() => document.querySelector('#step-gmail').scrollIntoView({ block: 'center' }));
+  await sleep(300);
+  await mailSetup.screenshot({ path: path.join(shots, 'welcome-gmail-normal.png') });
+
+  // The watcher can take both at once (a setting from an earlier build): a code that arrives in the
+  // Mail app is caught like any other.
+  await popup.evaluate(() => chrome.storage.local.set({ mailApp: true }));
+  await startOn('/');
+  const mailSent = Date.now();
+  mailIn({ from: 'Acme', address: 'no-reply@site.test', subject: 'Ihr Bestätigungscode', preview: 'Ihr Code lautet 618033. Er ist 10 Minuten gültig.' });
+  await site.waitForFunction(() => document.getElementById('pluck-toast'), null, { timeout: 5000 });
+  const mField = await site.evaluate(() => document.querySelector('[name=otp]').value);
+  const mClip = await site.evaluate(() => navigator.clipboard.readText());
+  check('Mail app: code filled in and copied', mField === '618033' && mClip === '618033', `field="${mField}", clipboard="${mClip}", ${Date.now() - mailSent}ms`);
+  await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'found');
+  check('Mail app: popup says who sent it', (await popup.textContent('#found-meta')).startsWith('From Acme'), await popup.textContent('#found-meta'));
+
+  // No Gmail (a Bluewin address, say): one click in the Gmail step, and the Mail app takes its place.
+  await mailSetup.click('#skip-gmail');
+  await mailSetup.waitForFunction(() => document.querySelector('#step-gmail').dataset.state === 'skipped');
+  await mailDone();
+  const picked = await settings();
+  check('Mail app: one click swaps Gmail for the Mail app', picked.gmailSkipped === true && picked.mailApp === true && (await mailSetup.textContent('#skip-gmail')) === 'Use Gmail after all');
+  check('Mail app: its step shows up, connected, and your OK lists it', (await mailStep()) === 'done|ready|Mail app connected.' && (await inReadsList()) === true && (await numbers()) === '123456', `${await mailStep()} ${await numbers()}`);
+  await mailSetup.evaluate(() => { chrome.action.getUserSettings = async () => ({ isOnToolbar: true }); });
+  await mailSetup.waitForFunction(() => document.getElementById('overall').classList.contains('done'), null, { timeout: 5000 });
+  check('Mail app: with Gmail skipped, the Mail app counts as your email', true);
+  await mailSetup.evaluate(() => { document.getElementById('trusted-wrap').hidden = true; window.scrollTo(0, 0); });
+  await sleep(900);
+  await mailSetup.screenshot({ path: path.join(shots, 'welcome-mail.png'), fullPage: true });
+  await sleep(1200);
+  gmail.hits.length = 0;
+  await startOn('/');
+  check('Mail app only: still says it watches your inbox', (await title()) === 'Watching your inbox', await title());
+  // The preview doesn't show the code, so the email itself is read. Each digit has its own tag.
+  mailIn({
+    from: 'Zillow', address: 'no-reply@site.test', subject: 'Sign in to Zillow', preview: 'Hi there, here is what you asked for.',
+    html: `<html><body><p>Your verification code is:</p><p>${[...'904512'].map((d) => `<b>${d}</b>`).join('')}</p><p>It expires in 10 minutes.</p></body></html>`,
+  });
+  await site.waitForFunction(() => document.getElementById('pluck-toast'), null, { timeout: 8000 });
+  const dField = await site.evaluate(() => document.querySelector('[name=otp]').value);
+  check('Mail app only: code read from inside the email', dField === '904512', `field="${dField}"`);
+  check('Mail app only: Gmail is left alone', gmail.hits.length === 0, `${gmail.hits.length} Gmail requests`);
+  await sleep(500);
+  await site.screenshot({ path: path.join(shots, 'toast-mail.png') });
+  await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'found');
+  await popup.screenshot({ path: path.join(shots, 'popup-found-mail.png') });
+
+  // The site check works on the sender's address, here too.
+  await startOn('/');
+  mailIn({ from: 'Elsewhere', address: 'login@elsewhere.test', subject: 'Your code', preview: 'Your login code is 112358.' });
+  await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'found', null, { timeout: 5000 });
+  const eField = await site.evaluate(() => document.querySelector('[name=otp]').value);
+  check('Mail app: a code from another site is not typed in', eField === '' && (await popup.textContent('#copied-label')) === 'Copied, not filled in', `field="${eField}"`);
+
+  // A helper from before the Mail app could be read: setup asks for an update, and the popup says so.
+  registerHelper(oldWrapper);
+  await mailSetup.reload();
+  await mailNeeds('old');
+  check('Mail app: an old helper -> setup shows the update command', (await mailSetup.textContent('#mail-update-cmd')).includes('install.sh | bash'), await mailStep());
+  await startOn('/', false);
+  await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'nosource', null, { timeout: 5000 });
+  check('Mail app: nothing to watch -> the popup says so at once', (await popup.textContent('#nosource-meta')).includes("can't read the Mail app"));
+  await sleep(300);
+  await popup.screenshot({ path: path.join(shots, 'popup-nosource.png') });
+  // No Full Disk Access yet: the steps, with the helper's path to paste.
+  registerHelper(lockedWrapper);
+  await mailNeeds('no-access');
+  check('Mail app: no access -> shows Full Disk Access steps with the helper path', (await mailSetup.textContent('#mail-helper-path')).endsWith('pluck-messages'));
+  await mailSetup.evaluate(() => document.querySelector('#step-mail').scrollIntoView({ block: 'center' }));
+  await mailSetup.screenshot({ path: path.join(shots, 'welcome-mail-fda.png') });
+  registerHelper();
+  await mailDone();
+  check('Mail app: ticks itself off once access is given', true);
+
+  // Both at once again, with Gmail signed out: the Mail app carries on alone.
+  await popup.evaluate(() => chrome.storage.local.set({ gmailSkipped: false }));
+  gmail.signedOut = true;
+  await startOn('/');
+  check('signed out of Gmail -> the Mail app carries on', (await popup.textContent('#problem')).includes('only the Mail app is watched'), await popup.textContent('#problem'));
+  mailIn({ from: 'Acme', address: 'no-reply@site.test', subject: 'Your Acme code', preview: 'Your login code is 223606.' });
+  await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'found', null, { timeout: 5000 });
+  check('...and still catches the code', (await popup.textContent('#code')) === '223606');
+  gmail.signedOut = false;
+  // Back to Gmail: the Mail step goes away again, and the Mail app is no longer read.
+  await mailSetup.click('#skip-gmail');
+  await mailSetup.waitForFunction(() => document.querySelector('#step-gmail').dataset.state === 'done', null, { timeout: 8000 });
+  const back = await settings();
+  check('Mail app: "Use Gmail after all" switches it off again', back.mailApp === false && back.gmailSkipped === false && (await mailSetup.isHidden('#step-mail')), JSON.stringify(back));
+  await mailSetup.close();
+
+  // 11. Signed out of Gmail (on an email page, so texts aren't watched).
   gmail.signedOut = true;
   await startOn('/', false);
   await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'signedout', null, { timeout: 4000 });
@@ -480,7 +607,7 @@ try {
 
   check('Gmail requests went to the fake server', gmail.hits.length > 0, `${gmail.hits.length} requests`);
 
-  // 11. "Check it's me": switched on from the welcome page, with a stand-in for Touch ID.
+  // 12. "Check it's me": switched on from the welcome page, with a stand-in for Touch ID.
   gmail.signedOut = false;
   gmail.updatesBroken = false;
   const fingerprint = async (tab, keys = []) => {
@@ -546,7 +673,7 @@ try {
   check('lock: switches off with it', true);
   await setup.close();
 
-  // 12. Taking the OK back: Pluck won't watch again until you allow it.
+  // 13. Taking the OK back: Pluck won't watch again until you allow it.
   const again = await context.newPage();
   await again.goto(`chrome-extension://${extId}/welcome.html`);
   await again.waitForFunction(() => document.querySelector('#step-consent').dataset.state === 'done');
