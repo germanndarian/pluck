@@ -554,6 +554,57 @@ try {
   await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'found');
   await popup.screenshot({ path: path.join(shots, 'popup-found-mail.png') });
 
+  // Texts skipped, with the helper there for the Mail app: a texted page falls back to email, and a
+  // text that comes in is left alone.
+  // The button is only on show while texts aren't connected, so it's pressed from inside the page here.
+  const pressSkip = (tab) => tab.evaluate(() => document.querySelector('[data-action="skip-texts"]').click());
+  await mailSetup.bringToFront();
+  await pressSkip(mailSetup);
+  await mailSetup.waitForFunction(() => document.querySelector('#step-texts').dataset.state === 'skipped');
+  await startOn('/sms');
+  check('texts skipped: a texted page watches the inbox, and says why', (await title()) === 'Watching your inbox' && (await popup.textContent('#problem')).startsWith('You skipped text messages'), await popup.textContent('#problem'));
+  await popup.screenshot({ path: path.join(shots, 'popup-texts-skipped.png') });
+  text('72975', 'Your Acme verification code is 979797.\n\n@site.test #979797');
+  await sleep(1500);
+  check('texts skipped: a text with a code is not read', (await view(popup)) === 'watching' && (await site.evaluate(() => document.querySelector('[name=otp]').value)) === '');
+  mailIn({ from: 'Spam', address: 'no-reply@site.test', subject: 'Your code', preview: 'Your login code is 868686.', mailbox: 'Posta indesiderata' });
+  await sleep(1200);
+  check('Mail app: a code in a junk folder with an Italian name is left alone', (await view(popup)) === 'watching');
+  mailIn({ from: 'Acme', address: 'no-reply@site.test', subject: 'Your code', preview: 'Your login code is 757575.' });
+  await popup.waitForFunction(() => document.querySelector('section.active')?.dataset.view === 'found', null, { timeout: 5000 });
+  check('texts skipped: an emailed code is still caught', (await popup.textContent('#code')) === '757575');
+  // That unread text is still recent enough to be caught once texts are back: count it as used.
+  await popup.evaluate(async () => {
+    const { usedIds = [] } = await chrome.storage.local.get('usedIds');
+    await chrome.storage.local.set({ usedIds: [...Array.from({ length: 20 }, (_, i) => `sms:${i + 1}`), ...usedIds] });
+  });
+  // Undone and skipped again in the middle of a run: texts are dropped from that run as well.
+  await mailSetup.bringToFront();
+  await pressSkip(mailSetup);
+  await mailSetup.waitForFunction(() => document.querySelector('#step-texts').dataset.state === 'done', null, { timeout: 8000 });
+  await startOn('/sms');
+  check('texts taken back: a texted page watches texts again', (await title()) === 'Watching your texts', await title());
+  await mailSetup.bringToFront();
+  await pressSkip(mailSetup);
+  await popup.waitForFunction(() => document.getElementById('watch-title').textContent === 'Watching your inbox', null, { timeout: 5000 });
+  for (let i = 0; i < 20; i++) text('72975', 'Your Acme verification code is 646464.'); // past the numbers counted as used
+  await sleep(1500);
+  check('texts skipped during a run: they stop being read right away', (await view(popup)) === 'watching');
+  await popup.evaluate(() => chrome.runtime.sendMessage({ to: 'background', type: 'stop' }));
+  // The popup's setup link undoes the skip once. Skipping again after that survives a reload.
+  const textsPage = await context.newPage();
+  await textsPage.goto(`chrome-extension://${extId}/welcome.html#texts`);
+  await textsPage.waitForFunction(() => document.querySelector('#step-texts').dataset.state === 'done', null, { timeout: 8000 });
+  await pressSkip(textsPage);
+  await textsPage.reload();
+  await sleep(1000);
+  check('texts skipped: a reload of the setup page keeps it that way', (await textsPage.evaluate(() => chrome.storage.local.get('textsSkipped'))).textsSkipped === true && (await textsPage.evaluate(() => document.querySelector('#step-texts').dataset.state)) === 'skipped');
+  await pressSkip(textsPage); // the checks below use texts again
+  await textsPage.waitForFunction(() => document.querySelector('#step-texts').dataset.state === 'done', null, { timeout: 8000 });
+  await textsPage.close();
+  await mailSetup.reload();
+  await mailDone();
+
   // The site check works on the sender's address, here too.
   await startOn('/');
   mailIn({ from: 'Elsewhere', address: 'login@elsewhere.test', subject: 'Your code', preview: 'Your login code is 112358.' });

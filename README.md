@@ -232,7 +232,7 @@ On a Mac, set the account up in the <b>Mail</b> app, then open Pluck's welcome p
 <details>
 <summary><b>Codes from the Mail app are slow, or don't show up</b></summary>
 <br>
-Pluck sees an email the moment the Mail app has it, so Mail has to be open and has to fetch it. If codes take long, click the envelope button in Mail to fetch new mail, and check <b>Mail → Settings → General → Check for new messages</b> is set to <b>Automatically</b>. Emails in Junk are never read.
+Pluck sees an email the moment the Mail app has it, so Mail has to be open and has to fetch it. If codes take long, click the envelope button in Mail to fetch new mail, and check <b>Mail → Settings → General → Check for new messages</b> is set to <b>Automatically</b>. Emails in Junk, Trash, Sent and Drafts are left alone, so check there if a code never shows up.
 </details>
 
 <details>
@@ -291,7 +291,7 @@ install.sh   the Mac installer
 The repository folder *is* the extension, so you can load it in Chrome as it is.
 
 ```bash
-node --test dev/*.test.mjs         # code finding, page reading, site check, lock, the helper (on a throwaway Messages database and Mail folder)
+node --test dev/*.test.mjs         # code finding, page reading, site check, lock, skipped texts, the helper (on a throwaway Messages database and Mail folder)
 cd dev && npm install && npm run e2e   # the real extension in Chromium, against a fake Gmail, fake Messages and a fake Mail app
 cd dev && npm run store                # the zip to upload to the Chrome Web Store, in dist/
 ```

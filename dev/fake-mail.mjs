@@ -10,6 +10,7 @@ const APPLE_EPOCH = 978307200; // 2001-01-01 in unix seconds
 
 const index = (dir) => path.join(dir, 'V10', 'MailData', 'Envelope Index');
 const sql = (dir, statements) => execFileSync('/usr/bin/sqlite3', [index(dir)], { input: statements }).toString().trim();
+const url = (mailbox) => `imap://${ACCOUNT}/${mailbox.split('/').map(encodeURIComponent).join('/')}`;
 const q = (s) => (s == null ? 'NULL' : `'${String(s).replace(/'/g, "''")}'`);
 
 /** A new, nearly empty Mail folder: one old code email and one you sent yourself, both to be ignored. */
@@ -28,6 +29,7 @@ export function initMail(dir, { firstId = 123456, appleTime = false } = {}) {
       mailbox INTEGER NOT NULL, remote_mailbox INTEGER, flags INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0,
       flagged INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, size INTEGER NOT NULL DEFAULT 0,
       conversation_id INTEGER NOT NULL DEFAULT 0, date_last_viewed INTEGER);
+    CREATE TABLE labels (message_id INTEGER NOT NULL, mailbox_id INTEGER NOT NULL, PRIMARY KEY(message_id, mailbox_id));
     INSERT INTO sqlite_sequence (name, seq) VALUES ('messages', ${firstId - 1});
   `);
   const old = Date.now() - 10 * 60 * 1000;
@@ -44,23 +46,29 @@ const qp = (text) =>
 /**
  * A new email. `preview` is the line Mail shows under the subject (null: Mail hasn't filled it in
  * yet). `body` (plain text) and `html` become the message file; with neither, there's no file.
- * Returns the message's number.
+ * `labels`: the other folders a Gmail email belongs to. Returns the message's number.
  */
-export function addMail(dir, { from = '', address, subject, prefix = null, preview = null, body, html, mailbox = 'INBOX', at = Date.now(), appleTime = false, deleted = 0 }) {
+export function addMail(dir, { from = '', address, subject, prefix = null, preview = null, body, html, mailbox = 'INBOX', at = Date.now(), appleTime = false, deleted = 0, labels = [] }) {
   const seconds = Math.floor(at / 1000) - (appleTime ? APPLE_EPOCH : 0);
   const row = Number(sql(dir, `
     INSERT OR IGNORE INTO subjects (subject) VALUES (${q(subject)});
     INSERT OR IGNORE INTO addresses (address, comment) VALUES (${q(address)}, ${q(from)});
-    INSERT OR IGNORE INTO mailboxes (url) VALUES (${q(`imap://${ACCOUNT}/${encodeURIComponent(mailbox)}`)});
+    INSERT OR IGNORE INTO mailboxes (url) VALUES ${[mailbox, ...labels].map((name) => `(${q(url(name))})`).join(', ')};
     ${preview == null ? '' : `INSERT INTO summaries (summary) VALUES (${q(preview)});`}
     INSERT INTO messages (sender, subject_prefix, subject, summary, date_sent, date_received, mailbox, deleted) VALUES (
       (SELECT ROWID FROM addresses WHERE address = ${q(address)} AND comment = ${q(from)}), ${q(prefix)},
       (SELECT ROWID FROM subjects WHERE subject = ${q(subject)}), ${preview == null ? 'NULL' : 'last_insert_rowid()'},
-      ${seconds}, ${seconds}, (SELECT ROWID FROM mailboxes WHERE url = ${q(`imap://${ACCOUNT}/${encodeURIComponent(mailbox)}`)}), ${deleted});
+      ${seconds}, ${seconds}, (SELECT ROWID FROM mailboxes WHERE url = ${q(url(mailbox))}), ${deleted});
     SELECT last_insert_rowid();
   `));
+  for (const name of labels) sql(dir, `INSERT INTO labels VALUES (${row}, (SELECT ROWID FROM mailboxes WHERE url = ${q(url(name))}));`);
   if (body != null || html != null) writeMessage(dir, row, { from, address, subject: `${prefix ?? ''}${subject}`, body, html, mailbox });
   return row;
+}
+
+/** Moves an email to another folder, like Mail's junk filter does. */
+export function moveMail(dir, row, mailbox) {
+  sql(dir, `INSERT OR IGNORE INTO mailboxes (url) VALUES (${q(url(mailbox))}); UPDATE messages SET mailbox = (SELECT ROWID FROM mailboxes WHERE url = ${q(url(mailbox))}) WHERE ROWID = ${row};`);
 }
 
 /** Mail fills in the preview a moment after a message arrives. */

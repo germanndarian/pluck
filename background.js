@@ -2,6 +2,7 @@
 import { pageText, pickChannel } from './channel.js';
 import { findCode, worthOpening } from './extract.js';
 import { fillCode } from './fill.js';
+import { tooOldForMail } from './helper-version.js';
 import { isLocked } from './lock.js';
 import { readOpenEmail } from './read.js';
 import { boundSite, checkSite, siteOf } from './site.js';
@@ -67,9 +68,10 @@ async function handle(msg, sender) {
 
 // Returns false (and reads nothing) when you haven't given your OK on the welcome page.
 // `tab` is the page you started from; without it, it's the one in front.
-async function start({ fromPopup = false, tab } = {}) {
-  const { account = 0, usedIds = [], consent, gmailSkipped = false, mailApp = false } = await chrome.storage.local.get([
-    'account', 'usedIds', 'consent', 'gmailSkipped', 'mailApp',
+// `startedAt` is only given when a run starts over with other settings, so it still ends on time.
+async function start({ fromPopup = false, tab, startedAt = Date.now() } = {}) {
+  const { account = 0, usedIds = [], consent, gmailSkipped = false, mailApp = false, textsSkipped = false } = await chrome.storage.local.get([
+    'account', 'usedIds', 'consent', 'gmailSkipped', 'mailApp', 'textsSkipped',
   ]);
   if (!consent) {
     endRun();
@@ -83,14 +85,14 @@ async function start({ fromPopup = false, tab } = {}) {
   }
   const prev = await getState();
   const runId = crypto.randomUUID();
-  const startedAt = Date.now();
   endRun();
 
   // Read the login page: did the code go to your phone, your email, or can't we tell?
   const { channel, reason } = await detectChannel(tab);
   // Email comes from Gmail, from the Mail app on this Mac, or from both, as set on the welcome page.
-  const email = channel !== 'sms';
-  const texts = channel !== 'email';
+  // Texts you skipped there are never read, whatever the page says: then it's email or nothing.
+  const email = channel !== 'sms' || textsSkipped;
+  const texts = channel !== 'email' && !textsSkipped;
   const gmail = email && !gmailSkipped;
   const mail = email && mailApp;
   await setState({
@@ -104,7 +106,7 @@ async function start({ fromPopup = false, tab } = {}) {
     email: gmail || mail,
     gmail,
     mail: mail ? 'starting' : 'off',
-    sms: texts ? 'starting' : 'off',
+    sms: texts ? 'starting' : textsSkipped ? 'skipped' : 'off',
   });
   setBadge('watching');
 
@@ -115,6 +117,13 @@ async function start({ fromPopup = false, tab } = {}) {
   if (!gmail && !mail && !texts) await finish(runId, 'nosource'); // the code went to an email, and no email is connected
   return true;
 }
+
+// Texts skipped on the welcome page while they're being watched: start over without them.
+chrome.storage.local.onChanged.addListener(async ({ textsSkipped }) => {
+  if (!textsSkipped?.newValue || !helper?.texts) return;
+  const { status, startedAt } = await getState();
+  if (status === 'watching') await start({ startedAt });
+});
 
 async function startEmail(runId, account, usedIds, startedAt) {
   await ensureOffscreen();
@@ -281,8 +290,13 @@ function startHelper(runId, startedAt, usedIds, want) {
     helper = null;
     helperGone(runId, /not found|forbidden|access/i.test(error) ? 'missing' : 'stopped', was);
   });
-  port.postMessage({ type: 'watch', since: helper.since, texts: want.texts, mail: want.mail });
+  port.postMessage(watchRequest(helper.since, want));
 }
+
+// The first helper ignores `texts` and only looks at `since`. So when texts aren't wanted, that's
+// a moment in the future, and it finds none to read. The Mail app's own moment is in `mailSince`.
+const watchRequest = (since, { texts, mail }) =>
+  ({ type: 'watch', since: texts ? since : Date.now() + 60 * 60 * 1000, mailSince: since, texts, mail });
 
 function stopHelper() {
   for (const answer of bodies.values()) answer(null);
@@ -304,8 +318,7 @@ async function helperGone(runId, why, was) {
 async function onHelper(runId, port, msg) {
   const h = helper;
   if (h?.port !== port) return;
-  // A helper from before Pluck could read the Mail app doesn't say which version it is.
-  if (h.mail && msg.v == null && (msg.type === 'ready' || msg.type === 'error')) {
+  if (h.mail && tooOldForMail(msg)) {
     h.mail = false;
     await mailUnavailable(runId, 'old');
   }
@@ -422,7 +435,7 @@ async function emailAfterAll(runId) {
   await setState({ ...s, email: gmail || viaHelper, gmail, mail: viaHelper ? 'starting' : mailApp ? s.sms : 'off' });
   if (viaHelper) {
     helper.mail = true;
-    helper.port.postMessage({ type: 'watch', since: helper.since, texts: false, mail: true });
+    helper.port.postMessage(watchRequest(helper.since, { texts: false, mail: true }));
   }
   if (gmail) {
     clearTimeout(deadline);

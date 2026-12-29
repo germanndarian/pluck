@@ -10,6 +10,8 @@ on:
       - dev/helper.test.mjs
       - dev/fake-messages.swift
       - dev/fake-mail.mjs
+      - dev/mail-folders.mjs
+      - helper-version.js
       - .github/workflows/mac.yml
   pull_request:
     paths:
@@ -18,6 +20,8 @@ on:
       - dev/helper.test.mjs
       - dev/fake-messages.swift
       - dev/fake-mail.mjs
+      - dev/mail-folders.mjs
+      - helper-version.js
       - .github/workflows/mac.yml
   workflow_dispatch:
 

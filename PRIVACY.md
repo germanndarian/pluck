@@ -1,6 +1,6 @@
 # Pluck privacy policy
 
-*Last updated: December 28, 2026* · Also at [dariangermann.com/pluck/privacy](https://dariangermann.com/pluck/privacy/)
+*Last updated: December 29, 2026* · Also at [dariangermann.com/pluck/privacy](https://dariangermann.com/pluck/privacy/)
 
 Pluck is a browser extension that finds verification codes in your Gmail, in the Mail app on your Mac and in your text messages, types them into the page you're on and copies them. This page says exactly what it reads, what it keeps, and where it goes.
 
@@ -19,10 +19,14 @@ While the welcome page is open, it also asks Gmail's feed which account you're s
 | **Your Gmail:** the sender, subject, short preview and time of new emails, and your Gmail address | To find the email with your code | Gmail's own unread-mail feed (`mail.google.com`), using the login already in your browser |
 | **One email's text**, when its preview hides the code | To read the code inside it | That email, opened for a moment in a background tab and closed again |
 | **The Mail app:** the sender, subject, short preview and time of emails that arrive while Pluck is watching, in every account set up in the Mail app (Mac only, and only if you install the helper and choose the Mail app instead of Gmail) | To find the email with your code | The index the Mail app keeps on your Mac, read by Pluck's small helper app |
-| **One email's text** from the Mail app, when its preview hides the code | To read the code inside it | That email's file on your Mac, read by the helper. Emails in Junk, Trash, Sent and Drafts are never read |
-| **Your texts:** the newest incoming text messages, their sender and time (Mac only, and only if you install the Messages helper) | To find the text with your code | The Messages database on your Mac, read by Pluck's small helper app |
+| **One email's text** from the Mail app, when its preview hides the code | To read the code inside it | That email's file on your Mac, read by the helper |
+| **Your texts:** the newest incoming text messages, their sender and time (Mac only, and only if you install the Messages helper and didn't skip texts in setup) | To find the text with your code | The Messages database on your Mac, read by Pluck's small helper app |
 | **The page you're on:** its text and its form fields | To see whether the code went to your email or your phone, and to find the code field | The page itself |
 | **The code** | To type it in and copy it | Your clipboard and the page's code field |
+
+**Junk, Trash, Sent and Drafts** in the Mail app are left alone: the helper passes nothing from them on and never opens those emails. It tells these folders by their names, and knows what the Mail app, Gmail, Outlook and other providers call them in the languages macOS comes in. A junk or trash folder with a name of your own can't be told apart from any other folder. If the Mail app doesn't say which folder an email is in, Pluck doesn't read it.
+
+**Texts you skipped** in setup are never read, even if the helper is installed for the Mail app.
 
 Pluck never sends, changes or deletes emails or texts, and never presses a page's submit button.
 

@@ -8,7 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addMail, initMail, setPreview } from './fake-mail.mjs';
+import { addMail, initMail, moveMail, setPreview } from './fake-mail.mjs';
+import { apple, incoming, providers } from './mail-folders.mjs';
+import { MAIL_HELPER } from '../helper-version.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pluck-helper-'));
@@ -139,7 +141,7 @@ test('reads a new email from the Mail app: sender, subject, preview and time', a
     [{ id, subject: 'Ihr Bestätigungscode', preview: 'Ihr Code lautet 482913. Er ist 10 Minuten gültig.', from: 'Swisscom', fromEmail: 'no-reply@swisscom.ch' }],
   );
   assert.ok(Math.abs(got.items[0].date - Date.now()) < 5000, 'time in unix ms');
-  assert.equal(got.v, 2, 'answers say which helper this is');
+  assert.equal(got.v, MAIL_HELPER, 'answers say which helper this is, and the extension accepts it');
   h.child.stdin.end();
 });
 
@@ -150,6 +152,105 @@ test('skips junk, the trash and deleted mail, and keeps "Re:" on the subject', a
   addMail(h.dir, { from: 'Acme', address: 'hi@acme.com', prefix: 'Re: ', subject: 'Presents', preview: 'Your code is 135790', mailbox: 'Presents' });
   const got = await h.next((m) => m.type === 'mail');
   assert.deepEqual(got?.items.map((i) => `${i.subject}|${i.preview}`), ['Re: Presents|Your code is 135790']);
+  h.child.stdin.end();
+});
+
+// Gives every folder a code email of its own, and returns the folders whose email was passed on.
+// The last email of each batch is in the inbox: once that one is in, so is everything before it.
+const passedOnFrom = async (names) => {
+  const passed = [];
+  for (let i = 0; i < names.length; i += 100) {
+    const dir = freshMail();
+    const folders = new Map();
+    for (const name of names.slice(i, i + 100)) folders.set(addMail(dir, { from: 'X', address: 'x@x.example', subject: 'Code', preview: 'Your code is 666666', mailbox: name }), name);
+    const last = addMail(dir, { from: 'X', address: 'x@x.example', subject: 'Last', preview: 'Your code is 777777' });
+    const h = await watchMail(dir);
+    assert.ok(await h.next((m) => m.type === 'mail' && m.items.some((item) => item.id === last)));
+    for (const m of h.inbox) for (const item of m.items ?? []) if (folders.has(item.id)) passed.push(folders.get(item.id));
+    h.child.stdin.end();
+  }
+  return passed;
+};
+
+test('skips junk, trash, sent and drafts folders in every language', async () => {
+  assert.deepEqual(await passedOnFrom([...apple, ...providers]), []);
+});
+
+test('skips them however their name is written', async () => {
+  const odd = [
+    'GEL\u00d6SCHTE ELEMENTE',
+    '\u00c9l\u00e9ments supprim\u00e9s'.normalize('NFD'), // accents as separate characters
+    'Gel&APY-schte Elemente', '&BCMENAQwBDsENQQ9BD0ESwQ1-', // the way mail servers write "Gelöschte" and "Удаленные"
+    'Posta eliminata/2026/Dezember',
+  ];
+  assert.deepEqual(await passedOnFrom(odd), []);
+});
+
+test('still reads every other folder', async () => {
+  assert.deepEqual(await passedOnFrom(incoming), incoming);
+});
+
+test('Gmail in the Mail app: skips what is labelled as sent or a draft, unless it is in the inbox too', async () => {
+  const dir = freshMail();
+  const add = (subject, labels) => addMail(dir, { from: 'X', address: 'x@x.example', subject, preview: 'Your code is 666666', mailbox: '[Gmail]/All Mail', labels });
+  add('sent', ['[Gmail]/Sent Mail']);
+  add('draft', ['[Gmail]/Entwürfe']);
+  add('to myself', ['[Gmail]/Sent Mail', 'INBOX']);
+  add('filtered', ['Codes']);
+  add('archived', []);
+  const h = await watchMail(dir);
+  const got = await h.next((m) => m.type === 'mail');
+  assert.deepEqual(got?.items.map((i) => i.subject), ['to myself', 'filtered', 'archived']);
+  h.child.stdin.end();
+});
+
+test("reads nothing when Mail's index doesn't say which folder an email is in", async () => {
+  for (const change of ['ALTER TABLE messages RENAME COLUMN mailbox TO box', 'ALTER TABLE mailboxes RENAME COLUMN url TO address', 'DROP TABLE mailboxes']) {
+    const dir = freshMail();
+    addMail(dir, { from: 'X', address: 'x@x.example', subject: 'Code', preview: 'Your code is 666666' });
+    execFileSync('/usr/bin/sqlite3', [path.join(dir, 'V10', 'MailData', 'Envelope Index'), change]);
+    const h = startHelper(db, dir);
+    h.post({ type: 'watch', since: Date.now() - 2 * 60000, texts: false, mail: true });
+    assert.equal((await h.next((m) => m.type === 'mail-error'))?.code, 'unsupported', change);
+    assert.equal(h.inbox.some((m) => m.type === 'mail'), false, change);
+    h.child.stdin.end();
+  }
+});
+
+test('leaves an email alone while its own folder is unknown', async () => {
+  const h = await watchMail();
+  const id = addMail(h.dir, { from: 'X', address: 'x@x.example', subject: 'Lost', preview: 'Your code is 666666', mailbox: 'Somewhere' });
+  execFileSync('/usr/bin/sqlite3', [path.join(h.dir, 'V10', 'MailData', 'Envelope Index'), `UPDATE messages SET mailbox = 9999 WHERE ROWID = ${id}`]);
+  const next = addMail(h.dir, { from: 'X', address: 'x@x.example', subject: 'Known', preview: 'Your code is 777777' });
+  assert.ok(await h.next((m) => m.type === 'mail' && m.items.some((i) => i.id === next)));
+  const lost = h.inbox.filter((m) => m.type === 'mail').flatMap((m) => m.items).filter((i) => i.id === id);
+  // The helper may have looked in the moment before the folder was taken away; never after.
+  assert.ok(lost.length <= 1);
+  h.post({ type: 'read', id });
+  assert.equal('text' in (await h.next((m) => m.type === 'body' && m.id === id, 9000)), false);
+  h.child.stdin.end();
+});
+
+test("doesn't open an email that was moved to Junk in the meantime", async () => {
+  const h = await watchMail();
+  const id = addMail(h.dir, { from: 'X', address: 'x@x.example', subject: 'Sign in', preview: 'Hello', body: 'Your code is 666666' });
+  assert.ok(await h.next((m) => m.type === 'mail'));
+  moveMail(h.dir, id, 'Posta indesiderata');
+  h.post({ type: 'read', id });
+  const got = await h.next((m) => m.type === 'body' && m.id === id, 9000);
+  assert.ok(got && !('text' in got), 'answers without any text');
+  h.child.stdin.end();
+});
+
+test('texts and emails can each have their own moment to start from', async () => {
+  const dir = freshMail();
+  execFileSync(fake, [db, 'add', '72975', 'Your code is 515151']);
+  addMail(dir, { from: 'Acme', address: 'no-reply@acme.com', subject: 'Code', preview: 'Your code is 626262' });
+  const h = startHelper(db, dir);
+  h.post({ type: 'watch', since: Date.now() + 3600000, mailSince: Date.now() - 2 * 60000, texts: true, mail: true });
+  assert.equal((await h.next((m) => m.type === 'mail'))?.items[0].preview, 'Your code is 626262');
+  assert.ok(await h.next((m) => m.type === 'ready'));
+  assert.equal(h.inbox.some((m) => m.type === 'messages'), false);
   h.child.stdin.end();
 });
 
