@@ -8,7 +8,7 @@ Pluck is a browser extension that finds verification codes in your Gmail, in the
 
 ## When Pluck reads anything
 
-Only after you've given your OK on Pluck's welcome page, and then only while it's watching. It watches when you click Pluck or press its shortcut, and stops after at most 3 minutes, or as soon as it has found a code. Only messages from the last 2 minutes count.
+Only after you've given your OK on Pluck's welcome page, and then only while it's watching. It watches when you click Pluck or press its shortcut, and stops after 3 minutes, or as soon as it has found a code. If it's still opening an email when the time is up, it finishes that first. Only messages from the last 2 minutes count.
 
 While the welcome page is open, it also asks Gmail's feed which account you're signed in to, so it can show that Gmail is connected. It takes only your Gmail address from it.
 

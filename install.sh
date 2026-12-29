@@ -28,8 +28,8 @@ main() {
   local store_id="jaeekghajdblpjgfnhdadpnacinacckc" # Pluck in the Chrome Web Store
   # Downloads come from this one release, and the Messages helper has to match this SHA-256
   # before it's installed. Making a release? Update both lines (see the README).
-  local release="v1.4.0"
-  local helper_sha256="beb79588de5335965998dd35277d4a2c476b21b4a1db555458006461ebbd3a6e"
+  local release="v1.4.1"
+  local helper_sha256="95e20618d4ae809575846a543d1ccf53e192dc97b714d795a8bc7105bcaf1e56"
   local dest="${PLUCK_DIR:-$HOME/Pluck}"
   local no_open="${PLUCK_NO_OPEN:-}"
   local helper_only=""
