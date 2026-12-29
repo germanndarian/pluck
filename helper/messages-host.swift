@@ -208,7 +208,8 @@ final class MailWatcher {
     guard messages.contains("date_received") else { return fail("unsupported", "The Mail index has no date_received column") }
     // Without knowing which folder an email is in, junk, the trash, sent mail and drafts can't be
     // told apart from the rest. Then nothing is read at all.
-    guard messages.contains("mailbox"), columns("mailboxes").contains("url") else {
+    guard messages.contains("mailbox"), columns("mailboxes").contains("url"),
+          columns("labels").isSuperset(of: ["message_id", "mailbox_id"]) else {
       return fail("unsupported", "The Mail index doesn't say which folder an email is in")
     }
     sql = query(messages)
@@ -247,11 +248,8 @@ final class MailWatcher {
 
   // Gmail accounts keep every email in "All Mail" and say in "labels" where else it belongs (Sent,
   // Drafts…): those folders, one per line.
-  private var labels: String {
-    columns("labels").isSuperset(of: ["message_id", "mailbox_id"])
-      ? "COALESCE((SELECT GROUP_CONCAT(o.url, CHAR(10)) FROM labels l JOIN mailboxes o ON o.ROWID = l.mailbox_id WHERE l.message_id = m.ROWID), '')"
-      : "''"
-  }
+  private let labels =
+    "COALESCE((SELECT GROUP_CONCAT(o.url, CHAR(10)) FROM labels l JOIN mailboxes o ON o.ROWID = l.mailbox_id WHERE l.message_id = m.ROWID), '')"
 
   // Subject, sender and preview live in tables of their own; leave out whatever this Mail doesn't have.
   private func query(_ messages: Set<String>) -> String {
@@ -283,12 +281,9 @@ final class MailWatcher {
   }
 
   // Mail you sent, drafts, the trash and junk never hold a code for you. An email whose folder isn't
-  // known (yet) is left alone too. One that is also in the inbox (a Gmail email you sent to
-  // yourself) is incoming.
+  // known (yet) is left alone too.
   private func isIncoming(folder: String, labels: String) -> Bool {
-    guard !folder.isEmpty, !isLeftAlone(folder) else { return false }
-    let others = labels.split(separator: "\n").map(String.init)
-    return !others.contains(where: isLeftAlone) || others.contains { folderPath($0).lowercased() == "inbox" }
+    !folder.isEmpty && !isLeftAlone(folder) && !labels.split(separator: "\n").contains { isLeftAlone(String($0)) }
   }
 
   private var leftAlone: [String: Bool] = [:] // folders looked at before
@@ -300,12 +295,14 @@ final class MailWatcher {
   }
 
   // Looks again right before an email's file is opened: it may have been moved to Junk since.
-  private func isStillIncoming(_ row: Int64) -> Bool {
+  // Answers nil while Mail is too busy with its index to tell.
+  private func isStillIncoming(_ row: Int64) -> Bool? {
     var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, folderSQL, -1, &stmt, nil) == SQLITE_OK else { return false }
+    guard sqlite3_prepare_v2(db, folderSQL, -1, &stmt, nil) == SQLITE_OK else { return nil }
     defer { sqlite3_finalize(stmt) }
     sqlite3_bind_int64(stmt, 1, row)
-    guard sqlite3_step(stmt) == SQLITE_ROW else { return false }
+    let step = sqlite3_step(stmt)
+    guard step == SQLITE_ROW else { return step == SQLITE_DONE ? false : nil }
     let column = { (i: Int32) in sqlite3_column_text(stmt, i).map { String(cString: $0) } ?? "" }
     return isIncoming(folder: column(0), labels: column(1))
   }
@@ -347,8 +344,9 @@ final class MailWatcher {
   // A message that has only just arrived may still be downloading, so this waits a little for it.
   func read(_ row: Int64, attempt: Int = 0) {
     queue.async {
-      guard self.passedOn[row] != nil, self.isStillIncoming(row) else { return send(["type": "body", "id": row]) }
-      if let text = self.text(of: row) { return send(["type": "body", "id": row, "text": text]) }
+      let incoming = self.passedOn[row] == nil ? false : self.isStillIncoming(row)
+      if incoming == false { return send(["type": "body", "id": row]) }
+      if incoming == true, let text = self.text(of: row) { return send(["type": "body", "id": row, "text": text]) }
       self.stores = nil // a new mailbox may have appeared in the meantime
       if attempt >= 20 { return send(["type": "body", "id": row]) }
       self.queue.asyncAfter(deadline: .now() + .milliseconds(300)) { self.read(row, attempt: attempt + 1) }
@@ -434,8 +432,9 @@ private let wholeWords = [
 // How a word, or a few words in a row, begins.
 private let beginnings = [
   // English, German
+  "sentitem", "sentmail", "sentmessage", "sentbox", "draftbox", "draftitem", "draftmessage", "draftmail", "bulkmail",
   "trash", "deleted", "rubbish", "junk", "spam", "outbox", "unwanted",
-  "gesendet", "entwurf", "entwürf", "papierkorb", "gelöscht", "geloescht", "werbung", "unerwünscht", "postausgang",
+  "gesendet", "entwurf", "entwürf", "entwuerf", "papierkorb", "gelöscht", "geloescht", "werbung", "unerwünscht", "postausgang",
   // French, Italian
   "envoyé", "brouillon", "corbeille", "supprimé", "indésirable", "pourriel",
   "inviat", "bozz", "cestino", "eliminat", "cancellat", "indesiderat", "spazzatura", "in uscita",

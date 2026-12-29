@@ -12,6 +12,7 @@ const PAGES = {
 };
 
 let page, ports, installed, onMessage;
+let reading = null; // set to a promise to make reading the page take a while
 const listeners = { local: [], session: [] };
 const event = () => ({ addListener() {} });
 const area = (name) => {
@@ -51,7 +52,7 @@ globalThis.chrome = {
   offscreen: { createDocument: async () => {}, closeDocument: async () => {} },
   action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
   tabs: { query: async () => [{ id: 1, windowId: 1 }] },
-  scripting: { executeScript: async () => [{ result: page }] },
+  scripting: { executeScript: async () => (await reading, [{ result: page }]) },
 };
 await import('../background.js');
 
@@ -131,6 +132,53 @@ test('texts skipped while they are being watched: the helper is closed, and the 
   ports.shift();
   assert.equal(ports.length, 1);
   noTexts();
+});
+
+// Holds up the reading of the page, does something in the meantime, then lets it go on.
+const meanwhile = async (settings, act) => {
+  local.reset({ consent: { at: 1 }, ...settings });
+  page = PAGES.sms;
+  let go;
+  reading = new Promise((r) => (go = r));
+  const starts = [send('start')];
+  await settle();
+  starts.push(await act());
+  reading = null;
+  go();
+  await Promise.all(starts.flat());
+  await settle();
+};
+const open = () => ports.filter((p) => p.open);
+
+test('texts skipped while the page is still being read: they are never asked for', async () => {
+  await meanwhile(MAIL_ONLY, () => local.set({ textsSkipped: true }));
+  assert.equal((await state()).status, 'watching');
+  assert.equal(open().length, 1);
+  noTexts();
+});
+
+test('started twice in a row: only one helper is left running', async () => {
+  await meanwhile(MAIL_ONLY, () => [send('start')]);
+  assert.equal(open().length, 1);
+  await send('stop');
+  assert.equal(open().length, 0);
+});
+
+test('stopped while the page is still being read: no helper is started', async () => {
+  await meanwhile(MAIL_ONLY, () => send('stop'));
+  assert.equal(ports.length, 0);
+  assert.equal((await state()).status, 'idle');
+});
+
+test('texts skipped while an email is being read: that email is not counted as used', async () => {
+  await start(MAIL_ONLY, PAGES.unclear);
+  ports[0].answer({ type: 'mail', v: MAIL_HELPER, items: [{ id: 7, from: 'Acme', fromEmail: 'a@acme.com', subject: 'Your sign-in code', preview: 'Hello', date: Date.now() }] });
+  await settle();
+  assert.deepEqual(ports[0].asked[1], { type: 'read', id: 7 });
+  await local.set({ textsSkipped: true });
+  await settle();
+  assert.equal((await local.get('usedIds')).usedIds, undefined);
+  assert.equal((await state()).status, 'watching');
 });
 
 test('texts not skipped: they are asked for from 2 minutes back, and email is the fallback', async () => {

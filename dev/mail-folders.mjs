@@ -65,7 +65,7 @@ export const providers = [
   'Отправленные', 'Удаленные', 'Удалённые', 'Нежелательная почта', '送信済みアイテム', '削除済みアイテム', '迷惑メール', '已发送邮件', '已删除邮件', '垃圾邮件',
   // Yahoo, GMX, WEB.DE, T-Online, Orange, iCloud and mail servers
   'Bulk Mail', 'Bulk', 'Spamverdacht', 'Unerwünscht', 'Sent Messages', 'Deleted Messages', 'Rubbish', 'Pourriel', 'Trash/2026', 'INBOX.Trash', 'INBOX/Junk',
-  'Elementi eliminati', 'Mensajes enviados', 'Messages supprimés',
+  'SentItems', 'SentMail', 'SentMessages', 'Sentbox', 'Draftbox', 'BulkMail', 'Entwuerfe', 'Geloeschte Elemente', 'Elementi eliminati', 'Mensajes enviados', 'Messages supprimés',
 ];
 
 // Folders a code can well be in. Several look a lot like one of the names above.

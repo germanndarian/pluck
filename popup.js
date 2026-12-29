@@ -43,7 +43,7 @@ function render() {
       ? "The Mail app can't be read yet, so only Gmail is watched."
       : "The Mail app can't be read yet."
     : null;
-  const problem = state.problem ?? textsProblem ?? mailProblem;
+  const problem = state.problem ?? (textsMissed && mailProblem ? `You skipped text messages. ${mailProblem}` : (textsProblem ?? mailProblem));
   $('#problem').hidden = !problem;
   $('#problem').textContent = problem ?? '';
   $('#setup-texts').hidden = !textsBroken && !textsMissed;

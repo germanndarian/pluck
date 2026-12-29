@@ -190,7 +190,7 @@ test('still reads every other folder', async () => {
   assert.deepEqual(await passedOnFrom(incoming), incoming);
 });
 
-test('Gmail in the Mail app: skips what is labelled as sent or a draft, unless it is in the inbox too', async () => {
+test('Gmail in the Mail app: skips what is labelled as sent or a draft', async () => {
   const dir = freshMail();
   const add = (subject, labels) => addMail(dir, { from: 'X', address: 'x@x.example', subject, preview: 'Your code is 666666', mailbox: '[Gmail]/All Mail', labels });
   add('sent', ['[Gmail]/Sent Mail']);
@@ -200,12 +200,12 @@ test('Gmail in the Mail app: skips what is labelled as sent or a draft, unless i
   add('archived', []);
   const h = await watchMail(dir);
   const got = await h.next((m) => m.type === 'mail');
-  assert.deepEqual(got?.items.map((i) => i.subject), ['to myself', 'filtered', 'archived']);
+  assert.deepEqual(got?.items.map((i) => i.subject), ['filtered', 'archived']);
   h.child.stdin.end();
 });
 
 test("reads nothing when Mail's index doesn't say which folder an email is in", async () => {
-  for (const change of ['ALTER TABLE messages RENAME COLUMN mailbox TO box', 'ALTER TABLE mailboxes RENAME COLUMN url TO address', 'DROP TABLE mailboxes']) {
+  for (const change of ['ALTER TABLE messages RENAME COLUMN mailbox TO box', 'ALTER TABLE mailboxes RENAME COLUMN url TO address', 'DROP TABLE mailboxes', 'DROP TABLE labels']) {
     const dir = freshMail();
     addMail(dir, { from: 'X', address: 'x@x.example', subject: 'Code', preview: 'Your code is 666666' });
     execFileSync('/usr/bin/sqlite3', [path.join(dir, 'V10', 'MailData', 'Envelope Index'), change]);
@@ -217,17 +217,39 @@ test("reads nothing when Mail's index doesn't say which folder an email is in", 
   }
 });
 
-test('leaves an email alone while its own folder is unknown', async () => {
-  const h = await watchMail();
-  const id = addMail(h.dir, { from: 'X', address: 'x@x.example', subject: 'Lost', preview: 'Your code is 666666', mailbox: 'Somewhere' });
-  execFileSync('/usr/bin/sqlite3', [path.join(h.dir, 'V10', 'MailData', 'Envelope Index'), `UPDATE messages SET mailbox = 9999 WHERE ROWID = ${id}`]);
-  const next = addMail(h.dir, { from: 'X', address: 'x@x.example', subject: 'Known', preview: 'Your code is 777777' });
-  assert.ok(await h.next((m) => m.type === 'mail' && m.items.some((i) => i.id === next)));
-  const lost = h.inbox.filter((m) => m.type === 'mail').flatMap((m) => m.items).filter((i) => i.id === id);
-  // The helper may have looked in the moment before the folder was taken away; never after.
-  assert.ok(lost.length <= 1);
+test('leaves an email alone while its own folder is unknown, and reads it once it is known', async () => {
+  const dir = freshMail();
+  const id = addMail(dir, { from: 'X', address: 'x@x.example', subject: 'Lost', preview: 'Hello', body: 'Your code is 666666' });
+  const index = path.join(dir, 'V10', 'MailData', 'Envelope Index');
+  execFileSync('/usr/bin/sqlite3', [index, `UPDATE messages SET mailbox = mailbox + 9000 WHERE ROWID = ${id}`]);
+  const h = await watchMail(dir);
+  const next = addMail(dir, { from: 'X', address: 'x@x.example', subject: 'Known', preview: 'Your code is 777777' });
+  const has = (number) => (m) => m.type === 'mail' && m.items.some((i) => i.id === number);
+  assert.ok(await h.next(has(next)));
+  assert.equal(h.inbox.some(has(id)), false);
   h.post({ type: 'read', id });
-  assert.equal('text' in (await h.next((m) => m.type === 'body' && m.id === id, 9000)), false);
+  assert.equal('text' in (await h.next((m) => m.type === 'body' && m.id === id)), false);
+  execFileSync('/usr/bin/sqlite3', [index, `UPDATE messages SET mailbox = mailbox - 9000 WHERE ROWID = ${id}`]);
+  assert.ok(await h.next(has(id)));
+  h.child.stdin.end();
+});
+
+test('tries again when Mail is busy with its index', async () => {
+  const dir = freshMail();
+  const id = addMail(dir, { from: 'X', address: 'x@x.example', subject: 'Sign in', preview: 'Hello', body: 'Your code is 454545' });
+  const index = path.join(dir, 'V10', 'MailData', 'Envelope Index');
+  execFileSync('/usr/bin/sqlite3', [index, 'PRAGMA journal_mode=DELETE']); // so that a writer keeps readers out
+  const h = await watchMail(dir);
+  assert.ok(await h.next((m) => m.type === 'mail'));
+  const busy = spawn('/usr/bin/sqlite3', [index]);
+  helpers.push(busy);
+  busy.stdin.write('PRAGMA busy_timeout=3000;\nBEGIN EXCLUSIVE;\nSELECT 1234;\n');
+  let said = '';
+  await new Promise((r) => busy.stdout.on('data', (d) => (said += d).includes('1234') && r()));
+  h.post({ type: 'read', id });
+  assert.equal(await h.next((m) => m.type === 'body', 900), null, 'no answer while it is busy');
+  busy.stdin.end('COMMIT;\n');
+  assert.equal((await h.next((m) => m.type === 'body', 5000))?.text, 'Your code is 454545');
   h.child.stdin.end();
 });
 
