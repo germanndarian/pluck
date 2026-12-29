@@ -10,7 +10,7 @@ import { showToast } from './toast.js';
 // The command runs install.sh from one fixed commit, the same one dariangermann.com/pluck shows, so a
 // change on main can't change what this command does. Move both to the new commit with each release.
 const DEV_ID = 'lhfcjmeiekjabacidebgfmmnbofoknah';
-const INSTALL_COMMIT = 'd26c54376a206e26d06e3f5e7c15aef23d2b9272';
+const INSTALL_COMMIT = 'ded2050bed8a370f3042160d1d46503d937f75d3';
 const INSTALL_CMD =
   `curl -fsSL https://raw.githubusercontent.com/germanndarian/pluck/${INSTALL_COMMIT}/install.sh | bash` +
   (chrome.runtime.id === DEV_ID ? '' : ' -s -- --helper-only');
