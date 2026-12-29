@@ -2,6 +2,7 @@
 import { pageText, pickChannel } from './channel.js';
 import { findCode, worthOpening } from './extract.js';
 import { fillCode } from './fill.js';
+import { tooOldForMail } from './helper-version.js';
 import { isLocked } from './lock.js';
 import { readOpenEmail } from './read.js';
 import { boundSite, checkSite, siteOf } from './site.js';
@@ -65,13 +66,17 @@ async function handle(msg, sender) {
   }
 }
 
+let turn = 0; // goes up with every start and stop, so a start that was overtaken while it waited gives up
+
 // Returns false (and reads nothing) when you haven't given your OK on the welcome page.
 // `tab` is the page you started from; without it, it's the one in front.
-async function start({ fromPopup = false, tab } = {}) {
-  const { account = 0, usedIds = [], consent, gmailSkipped = false, mailApp = false } = await chrome.storage.local.get([
-    'account', 'usedIds', 'consent', 'gmailSkipped', 'mailApp',
+// `startedAt` is only given when a run starts over with other settings, so it still ends on time.
+async function start({ fromPopup = false, tab, startedAt = Date.now() } = {}) {
+  const { account = 0, usedIds = [], consent, gmailSkipped = false, mailApp = false, textsSkipped = false } = await chrome.storage.local.get([
+    'account', 'usedIds', 'consent', 'gmailSkipped', 'mailApp', 'textsSkipped',
   ]);
   if (!consent) {
+    turn += 1;
     endRun();
     await setState({ status: 'consent' });
     await closeOffscreen();
@@ -83,14 +88,16 @@ async function start({ fromPopup = false, tab } = {}) {
   }
   const prev = await getState();
   const runId = crypto.randomUUID();
-  const startedAt = Date.now();
+  const mine = (turn += 1);
   endRun();
 
   // Read the login page: did the code go to your phone, your email, or can't we tell?
   const { channel, reason } = await detectChannel(tab);
+  if (turn !== mine) return true;
   // Email comes from Gmail, from the Mail app on this Mac, or from both, as set on the welcome page.
-  const email = channel !== 'sms';
-  const texts = channel !== 'email';
+  // Texts you skipped there are never read, whatever the page says: then it's email or nothing.
+  const email = channel !== 'sms' || textsSkipped;
+  const texts = channel !== 'email' && !textsSkipped;
   const gmail = email && !gmailSkipped;
   const mail = email && mailApp;
   await setState({
@@ -104,17 +111,30 @@ async function start({ fromPopup = false, tab } = {}) {
     email: gmail || mail,
     gmail,
     mail: mail ? 'starting' : 'off',
-    sms: texts ? 'starting' : 'off',
+    sms: texts ? 'starting' : textsSkipped ? 'skipped' : 'off',
   });
   setBadge('watching');
 
+  // Reading the page can take a while. Texts skipped in the meantime? Then start over without them.
+  const now = await chrome.storage.local.get('textsSkipped');
+  if (turn !== mine) return true;
+  if (texts && now.textsSkipped) return start({ tab, startedAt });
+
   if (texts || mail) startHelper(runId, startedAt, usedIds, { texts, mail });
   await ensureOffscreen(); // also needed to copy a code from a text or the Mail app
+  if (turn !== mine) return true;
   if (gmail) await startEmail(runId, account, usedIds, startedAt);
   else deadline = setTimeout(() => finish(runId, 'timeout'), Math.max(0, startedAt + WATCH_MS - Date.now()));
   if (!gmail && !mail && !texts) await finish(runId, 'nosource'); // the code went to an email, and no email is connected
   return true;
 }
+
+// Texts skipped on the welcome page while they're being watched: start over without them.
+chrome.storage.local.onChanged.addListener(async ({ textsSkipped }) => {
+  if (!textsSkipped?.newValue || !helper?.texts) return;
+  const { status, startedAt } = await getState();
+  if (status === 'watching') await start({ startedAt });
+});
 
 async function startEmail(runId, account, usedIds, startedAt) {
   await ensureOffscreen();
@@ -152,6 +172,7 @@ async function openCheck(fromPopup) {
     if (waiting && tab.windowId !== open.windowId) await setState({ status: 'locked', waiting });
     return chrome.windows.update(open.windowId, { focused: true });
   }
+  turn += 1;
   endRun();
   await setState({ status: 'locked', waiting });
   setBadge('none');
@@ -188,6 +209,7 @@ function endRun() {
 }
 
 async function stop() {
+  turn += 1;
   const s = await getState();
   endRun();
   await setState({ ...s, status: 'idle', runId: null });
@@ -266,6 +288,7 @@ const bodies = new Map(); // emails the helper was asked to read: its number -> 
 
 // `want` says what the helper should watch: { texts, mail }.
 function startHelper(runId, startedAt, usedIds, want) {
+  stopHelper(); // never two at once
   let port;
   try {
     port = chrome.runtime.connectNative('com.pluck.messages');
@@ -281,11 +304,16 @@ function startHelper(runId, startedAt, usedIds, want) {
     helper = null;
     helperGone(runId, /not found|forbidden|access/i.test(error) ? 'missing' : 'stopped', was);
   });
-  port.postMessage({ type: 'watch', since: helper.since, texts: want.texts, mail: want.mail });
+  port.postMessage(watchRequest(helper.since, want));
 }
 
+// The first helper ignores `texts` and only looks at `since`. So when texts aren't wanted, that's
+// a moment in the future, and it finds none to read. The Mail app's own moment is in `mailSince`.
+const watchRequest = (since, { texts, mail }) =>
+  ({ type: 'watch', since: texts ? since : Date.now() + 60 * 60 * 1000, mailSince: since, texts, mail });
+
 function stopHelper() {
-  for (const answer of bodies.values()) answer(null);
+  for (const answer of bodies.values()) answer(undefined);
   bodies.clear();
   if (!helper) return;
   const { port } = helper;
@@ -295,7 +323,7 @@ function stopHelper() {
 
 // The helper isn't there (or stopped): neither texts nor the Mail app can be read.
 async function helperGone(runId, why, was) {
-  for (const answer of bodies.values()) answer(null);
+  for (const answer of bodies.values()) answer(undefined);
   bodies.clear();
   if (was.texts) await textsUnavailable(runId, why);
   if (was.mail) await mailUnavailable(runId, why);
@@ -304,8 +332,7 @@ async function helperGone(runId, why, was) {
 async function onHelper(runId, port, msg) {
   const h = helper;
   if (h?.port !== port) return;
-  // A helper from before Pluck could read the Mail app doesn't say which version it is.
-  if (h.mail && msg.v == null && (msg.type === 'ready' || msg.type === 'error')) {
+  if (h.mail && tooOldForMail(msg)) {
     h.mail = false;
     await mailUnavailable(runId, 'old');
   }
@@ -367,10 +394,11 @@ async function onMail(runId, msg, h) {
   }
 }
 
-// Asks the helper for one email's text. Answers null when it can't be read (in time).
+// Asks the helper for one email's text. Answers null when it can't be read (in time), and undefined
+// when the helper was closed before it could answer.
 function mailText(number) {
   return new Promise((resolve) => {
-    if (!helper) return resolve(null);
+    if (!helper) return resolve(undefined);
     bodies.set(number, resolve);
     helper.port.postMessage({ type: 'read', id: number });
     setTimeout(() => {
@@ -391,6 +419,7 @@ async function readFromMail(runId, entry, number) {
 
   s = await getState();
   if (s.runId !== runId || s.status !== 'watching' || claimed.has(runId)) return;
+  if (text === undefined) return setState({ ...s, reading: null }); // not read, so not used up either
   if (!match) {
     // No code in this one. Keep watching, and don't read it again.
     await setState({ ...s, reading: null, unreadable: entry });
@@ -422,7 +451,7 @@ async function emailAfterAll(runId) {
   await setState({ ...s, email: gmail || viaHelper, gmail, mail: viaHelper ? 'starting' : mailApp ? s.sms : 'off' });
   if (viaHelper) {
     helper.mail = true;
-    helper.port.postMessage({ type: 'watch', since: helper.since, texts: false, mail: true });
+    helper.port.postMessage(watchRequest(helper.since, { texts: false, mail: true }));
   }
   if (gmail) {
     clearTimeout(deadline);

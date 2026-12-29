@@ -4,7 +4,8 @@
 // passes them to the extension. It only reads; it never sends, changes or deletes anything.
 //
 // Protocol (Chrome native messaging: 4-byte length + JSON, both ways):
-//   in:  {"type":"watch","since":<unix ms>,"texts":<bool, default true>,"mail":<bool, default false>}
+//   in:  {"type":"watch","since":<unix ms>,"texts":<bool, default true>,"mail":<bool, default false>,
+//         "mailSince":<unix ms, default since>}                       the moment for emails, if it's another one
 //        {"type":"read","id":<mail id>}                               one email's text, when its preview hides the code
 //   out: {"type":"ready","path":…}                                   the Messages database could be opened
 //        {"type":"messages","items":[{id,text,from,date}]}            new incoming texts
@@ -14,14 +15,14 @@
 //        {"type":"mail-error","code":"no-access"|"no-db"|"unsupported","detail":…,"path":…}  can't read Mail
 //        {"type":"body","id":…,"text":…}                              the answer to "read" (no text: couldn't read it)
 // "path" is where this helper lives, so the setup page can tell you exactly what to allow.
-// Every answer carries "v": a helper from before Mail support has none, which is how the
-// extension knows to ask for an update.
+// Every answer carries "v": a helper from before Mail support has none, and 2 missed the names of
+// many junk, trash, sent and drafts folders. That's how the extension knows to ask for an update.
 import Foundation
 import SQLite3
 
 let out = DispatchQueue(label: "pluck.out")
 
-let helperVersion = 2
+let helperVersion = 3
 
 func send(_ message: [String: Any]) {
   var object = message
@@ -153,6 +154,7 @@ final class MailWatcher {
   var base = "" // …/V10
   var db: OpaquePointer?
   var sql = ""
+  var folderSQL = "" // which folder one email is in right now
   var since = 0.0 // unix seconds
   var floorRow: Int64 = 0
   var passedOn: [Int64: Bool] = [:] // emails passed on in this run, and whether they had a preview yet
@@ -204,7 +206,17 @@ final class MailWatcher {
     let messages = columns("messages")
     guard !messages.isEmpty else { return fail("no-access", String(cString: sqlite3_errmsg(db))) }
     guard messages.contains("date_received") else { return fail("unsupported", "The Mail index has no date_received column") }
+    // Without knowing which folder an email is in, junk, the trash, sent mail and drafts can't be
+    // told apart from the rest. Then nothing is read at all.
+    guard messages.contains("mailbox"), columns("mailboxes").contains("url"),
+          columns("labels").isSuperset(of: ["message_id", "mailbox_id"]) else {
+      return fail("unsupported", "The Mail index doesn't say which folder an email is in")
+    }
     sql = query(messages)
+    folderSQL = """
+      SELECT COALESCE(b.url, ''), \(labels) FROM messages m LEFT JOIN mailboxes b ON b.ROWID = m.mailbox
+      WHERE m.ROWID = ?1 \(messages.contains("deleted") ? "AND m.deleted = 0" : "")
+      """
 
     // Mail numbers messages in the order they arrive, so the newest few hundred cover any 2 minutes.
     var stmt: OpaquePointer?
@@ -234,13 +246,17 @@ final class MailWatcher {
     return names
   }
 
+  // Gmail accounts keep every email in "All Mail" and say in "labels" where else it belongs (Sent,
+  // Drafts…): those folders, one per line.
+  private let labels =
+    "COALESCE((SELECT GROUP_CONCAT(o.url, CHAR(10)) FROM labels l JOIN mailboxes o ON o.ROWID = l.mailbox_id WHERE l.message_id = m.ROWID), '')"
+
   // Subject, sender and preview live in tables of their own; leave out whatever this Mail doesn't have.
   private func query(_ messages: Set<String>) -> String {
     let addresses = columns("addresses")
     let subject = messages.contains("subject") && columns("subjects").contains("subject")
     let sender = messages.contains("sender") && addresses.contains("address")
     let summary = messages.contains("summary") && columns("summaries").contains("summary")
-    let mailbox = messages.contains("mailbox") && columns("mailboxes").contains("url")
     let prefix = messages.contains("subject_prefix") ? "COALESCE(m.subject_prefix, '') || " : ""
     // Arrival times are seconds since 1970 on the Macs seen so far; seconds since 2001 are told
     // apart by not being 31 years in the future once converted (?3 is tomorrow).
@@ -251,26 +267,44 @@ final class MailWatcher {
         \(sender ? "COALESCE(a.address, '')" : "''"),
         \(sender && addresses.contains("comment") ? "COALESCE(a.comment, '')" : "''"),
         \(summary ? "COALESCE(p.summary, '')" : "''"),
-        \(mailbox ? "COALESCE(b.url, '')" : "''"),
-        \(arrived)
+        COALESCE(b.url, ''),
+        \(arrived),
+        \(labels)
       FROM messages m
         \(subject ? "LEFT JOIN subjects s ON s.ROWID = m.subject" : "")
         \(sender ? "LEFT JOIN addresses a ON a.ROWID = m.sender" : "")
         \(summary ? "LEFT JOIN summaries p ON p.ROWID = m.summary" : "")
-        \(mailbox ? "LEFT JOIN mailboxes b ON b.ROWID = m.mailbox" : "")
+        LEFT JOIN mailboxes b ON b.ROWID = m.mailbox
       WHERE m.ROWID > ?1 AND \(arrived) >= ?2 \(messages.contains("deleted") ? "AND m.deleted = 0" : "")
       ORDER BY m.ROWID ASC LIMIT 200
       """
   }
 
-  // Mail you sent, drafts, the trash and junk never hold a code for you.
-  private func notIncoming(_ mailboxURL: String) -> Bool {
-    let name = (mailboxURL.removingPercentEncoding ?? mailboxURL).lowercased()
-    guard let last = name.split(separator: "/").last else { return false }
-    let starts = ["sent", "gesendet", "envoy", "inviat", "enviad", "draft", "entw", "brouillon", "bozz", "borrador",
-                  "trash", "deleted", "gelöscht", "papierkorb", "corbeille", "cestino", "papelera",
-                  "junk", "spam", "werbung", "indésirable", "outbox"]
-    return last.split(whereSeparator: { !$0.isLetter }).contains { word in starts.contains { word.hasPrefix($0) } }
+  // Mail you sent, drafts, the trash and junk never hold a code for you. An email whose folder isn't
+  // known (yet) is left alone too.
+  private func isIncoming(folder: String, labels: String) -> Bool {
+    !folder.isEmpty && !isLeftAlone(folder) && !labels.split(separator: "\n").contains { isLeftAlone(String($0)) }
+  }
+
+  private var leftAlone: [String: Bool] = [:] // folders looked at before
+  private func isLeftAlone(_ url: String) -> Bool {
+    if let known = leftAlone[url] { return known }
+    let answer = isJunkTrashSentOrDrafts(folderPath(url))
+    leftAlone[url] = answer
+    return answer
+  }
+
+  // Looks again right before an email's file is opened: it may have been moved to Junk since.
+  // Answers nil while Mail is too busy with its index to tell.
+  private func isStillIncoming(_ row: Int64) -> Bool? {
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, folderSQL, -1, &stmt, nil) == SQLITE_OK else { return nil }
+    defer { sqlite3_finalize(stmt) }
+    sqlite3_bind_int64(stmt, 1, row)
+    let step = sqlite3_step(stmt)
+    guard step == SQLITE_ROW else { return step == SQLITE_DONE ? false : nil }
+    let column = { (i: Int32) in sqlite3_column_text(stmt, i).map { String(cString: $0) } ?? "" }
+    return isIncoming(folder: column(0), labels: column(1))
   }
 
   // Passes on emails that arrived since `since`. An email is passed on again once Mail has
@@ -288,8 +322,9 @@ final class MailWatcher {
     var step = sqlite3_step(stmt)
     while step == SQLITE_ROW {
       let row = sqlite3_column_int64(stmt, 0)
-      let preview = column(4)
-      if passedOn[row] != true, passedOn[row] == nil || !preview.isEmpty, !notIncoming(column(5)) {
+      // The folder comes first: nothing else is taken from an email that's left alone.
+      let preview = passedOn[row] != true && isIncoming(folder: column(5), labels: column(7)) ? column(4) : nil
+      if let preview, passedOn[row] == nil || !preview.isEmpty {
         passedOn[row] = !preview.isEmpty
         let address = column(2), name = column(3)
         items.append([
@@ -309,8 +344,9 @@ final class MailWatcher {
   // A message that has only just arrived may still be downloading, so this waits a little for it.
   func read(_ row: Int64, attempt: Int = 0) {
     queue.async {
-      guard self.passedOn[row] != nil else { return send(["type": "body", "id": row]) }
-      if let text = self.text(of: row) { return send(["type": "body", "id": row, "text": text]) }
+      let incoming = self.passedOn[row] == nil ? false : self.isStillIncoming(row)
+      if incoming == false { return send(["type": "body", "id": row]) }
+      if incoming == true, let text = self.text(of: row) { return send(["type": "body", "id": row, "text": text]) }
       self.stores = nil // a new mailbox may have appeared in the meantime
       if attempt >= 20 { return send(["type": "body", "id": row]) }
       self.queue.asyncAfter(deadline: .now() + .milliseconds(300)) { self.read(row, attempt: attempt + 1) }
@@ -356,6 +392,93 @@ final class MailWatcher {
     walk(base, 0)
     return found
   }
+}
+
+// --- Which folders are left alone ---
+
+// The part of a mailbox's address after the account: "imap://<account>/%5BGmail%5D/Papierkorb" -> "[Gmail]/Papierkorb".
+func folderPath(_ url: String) -> String {
+  let rest = url.range(of: "://").map { url[$0.upperBound...] } ?? url[...]
+  let path = rest.firstIndex(of: "/").map { String(rest[rest.index(after: $0)...]) } ?? String(rest)
+  return fromIMAPNames(path.removingPercentEncoding ?? path)
+}
+
+// Mail servers write "Gelöscht" as "Gel&APY-scht" (modified UTF-7: base64 of UTF-16 between & and -).
+func fromIMAPNames(_ name: String) -> String {
+  guard name.contains("&"), let regex = try? NSRegularExpression(pattern: "&([A-Za-z0-9+,]+)-") else { return name }
+  var out = name
+  for match in regex.matches(in: name, range: NSRange(name.startIndex..., in: name)).reversed() {
+    guard let whole = Range(match.range, in: out), let coded = Range(match.range(at: 1), in: out) else { continue }
+    var base64 = out[coded].replacingOccurrences(of: ",", with: "/")
+    base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+    guard let bytes = Data(base64Encoded: base64), bytes.count >= 2, bytes.count % 2 == 0,
+          let text = String(data: bytes, encoding: .utf16BigEndian) else { continue }
+    out.replaceSubrange(whole, with: text)
+  }
+  return out
+}
+
+// Mail's index doesn't mark which folder is the junk or the trash, so they're told by name: what the
+// Mail app, Gmail, Outlook and other providers call them, in the languages macOS comes in.
+// Capitals and accents don't count. dev/mail-folders.mjs has the full names, and the tests try them all.
+private let plain = { (text: String) in
+  text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+}
+// Only as a whole word: "Bin" but not "Binance", "Sent" but not "Sentry".
+private let wholeWords = [
+  "sent", "draft", "drafts", "draf", "bin", "bins", "bulk", "ausgang", "envoi", "envois", "salida", "saída", "sortida",
+  "concept", "concepten", "cos", "coș", "koš", "koše", "koši", "košu", "kosz", "kuka", "çöp", "çöpe", "giden", "sarap",
+].map { " \(plain($0)) " }
+// How a word, or a few words in a row, begins.
+private let beginnings = [
+  // English, German
+  "sentitem", "sentmail", "sentmessage", "sentbox", "draftbox", "draftitem", "draftmessage", "draftmail", "bulkmail",
+  "trash", "deleted", "rubbish", "junk", "spam", "outbox", "unwanted",
+  "gesendet", "entwurf", "entwürf", "entwuerf", "papierkorb", "gelöscht", "geloescht", "werbung", "unerwünscht", "postausgang",
+  // French, Italian
+  "envoyé", "brouillon", "corbeille", "supprimé", "indésirable", "pourriel",
+  "inviat", "bozz", "cestino", "eliminat", "cancellat", "indesiderat", "spazzatura", "in uscita",
+  // Spanish, Portuguese, Catalan
+  "enviad", "borrador", "papelera", "basur", "eliminad", "suprimid", "no desead",
+  "rascunho", "lixo", "lixeira", "excluíd", "apagad", "indesejad", "enviat", "esborran", "paperer", "suprimit", "brossa",
+  // Dutch, Danish, Norwegian, Swedish, Finnish
+  "verzonden", "verstuurd", "prullen", "verwijderd", "ongewenst", "uitgaand", "postvak uit",
+  "sendt", "udkast", "utkast", "kladd", "papirkurv", "slettet", "slettede", "uønsk", "reklame", "søppel", "udbakke", "utboks",
+  "skicka", "papperskorg", "borttag", "raderad", "raderat", "skräp", "utkorg",
+  "lähetety", "luonno", "roska", "poistetu", "lähtev",
+  // Polish, Czech, Slovak, Hungarian, Romanian
+  "wysłan", "robocz", "szkic", "usunięt", "niechcian", "śmieci", "wychodząc",
+  "odeslan", "koncept", "odstraněn", "smazan", "vymazan", "nevyžádan", "nevyžiadan", "odchoz", "odoslan", "odchádzaj", "odpad",
+  "elküld", "piszkozat", "vázlat", "törölt", "lomtár", "kéretlen", "levélszemét", "kimenő",
+  "trimis", "ciorn", "schiț", "șters", "gunoi", "nedorit",
+  // Croatian, Slovenian, Turkish
+  "poslan", "skic", "smeć", "obrisan", "izbrisan", "neželjen", "odlazn", "osnut", "neželen", "odpošlji",
+  "gönderil", "taslak", "silinmiş", "silinen", "istenmeyen", "önemsiz",
+  // Indonesian, Malay, Vietnamese
+  "terkirim", "sampah", "dihapus", "dihantar", "dipadam", "peti keluar",
+  "đã gửi", "nháp", "thư nháp", "thùng rác", "thư rác", "đã xóa", "hộp thư đi",
+  // Greek, Russian, Ukrainian, Bulgarian
+  "απεσταλμ", "προσχέδι", "πρόχειρ", "κάδο", "ανεπιθύμητ", "διαγραμμ", "εξερχόμεν",
+  "отправлен", "черновик", "корзин", "удален", "спам", "нежелательн", "исходящ",
+  "надіслан", "відправлен", "чернетк", "смітник", "кошик", "видален", "небажан", "вихідні",
+  "изпратен", "чернов", "кошче", "изтрит", "нежелан",
+].map { " \(plain($0))" }
+// Anywhere in the name, for languages that don't put spaces between words or join small words to them.
+private let anywhere = [
+  "送信", "下書", "ゴミ箱", "ごみ箱", "削除", "迷惑", "スパム",
+  "已发", "已發", "已传送", "已傳送", "寄件", "寄出", "发件", "發件", "草稿", "垃圾", "已删除", "已刪除", "废纸篓", "廢紙簍",
+  "보낸", "보낼", "임시", "휴지통", "삭제", "지운", "정크", "스팸",
+  "مرسل", "مسود", "مهملات", "محذوف", "مزعج", "مرغوب", "عشوائي", "صادر",
+  "נשלח", "טיוט", "אשפה", "בפח", "זבל", "נמחק", "יוצא", "ספאם",
+  "प्रेषित", "भेजे", "ड्राफ़्ट", "रद्दी", "ट्रैश", "जंक", "स्पैम", "आउटबॉक्स",
+  "ส่งแล้ว", "ร่าง", "ขยะ", "ถูกลบ", "ทิ้ง", "กล่องออก",
+].map(plain)
+
+// Folders inside one of these count as well ("Trash/Old").
+func isJunkTrashSentOrDrafts(_ path: String) -> Bool {
+  let name = plain(path)
+  let words = " " + name.split { !$0.isLetter }.joined(separator: " ") + " "
+  return wholeWords.contains { words.contains($0) } || beginnings.contains { words.contains($0) } || anywhere.contains { name.contains($0) }
 }
 
 // --- Reading one email file ---
@@ -521,7 +644,7 @@ while let message = receive() {
   case "watch":
     guard let since = message["since"] as? Double else { break }
     if message["texts"] as? Bool ?? true { watcher.start(sinceMs: since) }
-    if message["mail"] as? Bool ?? false { mail.start(sinceMs: since) }
+    if message["mail"] as? Bool ?? false { mail.start(sinceMs: message["mailSince"] as? Double ?? since) }
   case "read":
     if let id = (message["id"] as? NSNumber)?.int64Value { mail.read(id) }
   default:

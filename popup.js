@@ -28,8 +28,10 @@ function render() {
     state.email && textsOn ? 'Watching email and texts' : textsOn ? 'Watching your texts' : 'Watching your inbox';
   $('#reason').hidden = !state.reason;
   $('#reason').textContent = state.reason ?? '';
-  const textsProblem =
-    textsBroken && state.channel === 'sms'
+  const textsMissed = state.sms === 'skipped' && state.channel === 'sms'; // the code was texted, and you skipped texts
+  const textsProblem = textsMissed
+    ? 'You skipped text messages, so your email is watched instead.'
+    : textsBroken && state.channel === 'sms'
       ? state.sms === 'no-access'
         ? "Pluck's Messages helper needs Full Disk Access, so your email is watched instead."
         : "Text messages aren't set up yet, so your email is watched instead."
@@ -41,10 +43,10 @@ function render() {
       ? "The Mail app can't be read yet, so only Gmail is watched."
       : "The Mail app can't be read yet."
     : null;
-  const problem = state.problem ?? textsProblem ?? mailProblem;
+  const problem = state.problem ?? (textsMissed && mailProblem ? `You skipped text messages. ${mailProblem}` : (textsProblem ?? mailProblem));
   $('#problem').hidden = !problem;
   $('#problem').textContent = problem ?? '';
-  $('#setup-texts').hidden = !textsBroken;
+  $('#setup-texts').hidden = !textsBroken && !textsMissed;
   $('#setup-texts').textContent = state.sms === 'no-access' ? 'Fix text messages' : 'Set up text messages';
   $('#setup-mail').hidden = !mailBroken;
   const note = state.reading

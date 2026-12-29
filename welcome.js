@@ -1,6 +1,7 @@
 // The welcome page: checks each setup step live and ticks it off by itself.
 import { fetchAccount, feedUrl, SignedOutError } from './feed.js';
 import { fillCode } from './fill.js';
+import { tooOldForMail } from './helper-version.js';
 import { canCheck, checkName, isOn, turnOff, turnOn } from './lock.js';
 import { showToast } from './toast.js';
 
@@ -9,7 +10,7 @@ import { showToast } from './toast.js';
 // The command runs install.sh from one fixed commit, the same one dariangermann.com/pluck shows, so a
 // change on main can't change what this command does. Move both to the new commit with each release.
 const DEV_ID = 'lhfcjmeiekjabacidebgfmmnbofoknah';
-const INSTALL_COMMIT = 'd26c54376a206e26d06e3f5e7c15aef23d2b9272';
+const INSTALL_COMMIT = 'ded2050bed8a370f3042160d1d46503d937f75d3';
 const INSTALL_CMD =
   `curl -fsSL https://raw.githubusercontent.com/germanndarian/pluck/${INSTALL_COMMIT}/install.sh | bash` +
   (chrome.runtime.id === DEV_ID ? '' : ' -s -- --helper-only');
@@ -185,9 +186,9 @@ function askHelper(want) {
     };
     port.onMessage.addListener((m) => {
       got.path = m.path ?? got.path;
+      if (tooOldForMail(m)) got.mail ??= 'old';
       if (m.type === 'ready' || m.type === 'error') {
         got.texts ??= m.type === 'ready' ? 'ready' : m.code === 'no-db' ? 'no-db' : 'no-access';
-        if (m.v == null) got.mail ??= 'old'; // a helper from before Pluck could read the Mail app
       } else if (m.type === 'mail-ready') got.mail ??= 'ready';
       else if (m.type === 'mail-error') got.mail ??= ['no-db', 'unsupported'].includes(m.code) ? m.code : 'no-access';
       if (got.texts && got.mail) end();
@@ -402,6 +403,7 @@ $('#account-index').addEventListener('change', async (e) => {
   ]);
   account = saved.account ?? 0;
   consent = Boolean(saved.consent);
+  textsSkipped = Boolean(saved.textsSkipped); // known before the helper is first asked anything
   $('#account-index').value = String(account);
   for (const id of ['#install-cmd', '#mail-install-cmd', '#mail-update-cmd']) $(id).textContent = INSTALL_CMD;
   pasteKey = os === 'mac' ? '⌘V' : 'Ctrl+V';
@@ -429,6 +431,7 @@ $('#account-index').addEventListener('change', async (e) => {
     keepChecking(checkHelper, () => 2500);
     if (location.hash === '#texts') {
       if (textsSkipped) await setTextsSkipped(false);
+      history.replaceState(null, '', location.pathname); // only this once: a reload doesn't undo a later "Skip"
       $('#step-texts').scrollIntoView({ block: 'center' });
     }
     if (location.hash === '#mail') $(gmailSkipped ? '#step-mail' : '#step-gmail').scrollIntoView({ block: 'center' });
