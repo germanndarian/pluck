@@ -24,7 +24,7 @@ While the welcome page is open, it also asks Gmail's feed which account you're s
 | **The page you're on:** its text and its form fields | To see whether the code went to your email or your phone, and to find the code field | The page itself |
 | **The code** | To type it in and copy it | Your clipboard and the page's code field |
 
-**Junk, Trash, Sent and Drafts** in the Mail app are left alone: the helper passes nothing from them on and never opens those emails. It tells these folders by their names, and knows what the Mail app, Gmail, Outlook and other providers call them in the languages macOS comes in. A junk or trash folder with a name of your own can't be told apart from any other folder. If the Mail app doesn't say which folder an email is in, Pluck doesn't read it.
+**Junk, Trash, Sent and Drafts** in the Mail app are left alone from Pluck 1.4.1 on: the helper passes nothing from them on and never opens those emails. It tells these folders by their names, and knows what the Mail app, Gmail, Outlook and other providers call them in the languages macOS comes in. A junk or trash folder with a name of your own can't be told apart from any other folder. If the Mail app doesn't say which folder an email is in, Pluck doesn't read it. Version 1.4.0 knows fewer of these names, and can read an email whose folder it doesn't know.
 
 **Texts you skipped** in setup are never read from Pluck 1.4.1 on, even if the helper is installed for the Mail app. Older versions can still read them while the helper is installed.
 
